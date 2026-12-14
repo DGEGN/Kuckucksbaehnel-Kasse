@@ -19,21 +19,18 @@ import {
 // Firebase-Konsole -> Projekteinstellungen -> "Meine Apps" -> Web-App
 // ---------------------------------------------------------
 const firebaseConfig = {
-  apiKey: "AIzaSyCpfHTMh8zx2hmcxjF-ayIjW0lFtJcBtSM",
-  authDomain: "kuckuck-fahrkarten.firebaseapp.com",
-  databaseURL: "https://kuckuck-fahrkarten-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "kuckuck-fahrkarten",
-  storageBucket: "kuckuck-fahrkarten.firebasestorage.app",
-  messagingSenderId: "732559401683",
-  appId: "1:732559401683:web:dbfb8ef56c85c73de46a26"
+  apiKey: "DEIN_API_KEY",
+  authDomain: "DEIN_PROJEKT.firebaseapp.com",
+  projectId: "DEIN_PROJEKT",
+  storageBucket: "DEIN_PROJEKT.appspot.com",
+  messagingSenderId: "DEINE_SENDER_ID",
+  appId: "DEINE_APP_ID"
 };
 
 // TODO: Web-App-URL des Google Apps Script (endet auf "/exec"), siehe
 // google-apps-script.gs für Code + Einrichtung. Leer lassen/Platzhalter
 // stehen lassen, um die Google-Sheets-Übertragung vorerst zu deaktivieren.
-const GOOGLE_SHEETS_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbxCcl_HOSmDsKFRPWv6T2H2KNoYQ3N0z8EE2hI58OzYCb5ipMTTXWgxGil8RyazrWCZ/exec";
-
-
+const GOOGLE_SHEETS_WEBHOOK_URL = "DEINE_APPS_SCRIPT_WEB_APP_URL";
 
 const firebaseApp = initializeApp(firebaseConfig);
 const db = getFirestore(firebaseApp);
@@ -332,7 +329,7 @@ const stornoBestaetigen = el("stornoBestaetigen");
 // ---------------------------------------------------------
 // Zustand
 // ---------------------------------------------------------
-let currentUid = null, istAdminUser = false, tagGesperrt = false, schnittBisMs = 0;
+let currentUid = null, istAdminUser = false, istAdminEcht = false, tagGesperrt = false, schnittBisMs = 0;
 let session = null; // {fahrtag, kasse, rolle}
 let selectedFahrtId = null; // echte Dokument-ID in "fahrten" (z. B. "2026-09-01_sonderzug"), aus der Liste gewählt
 let selectedRolle = null; // 'kasse' | 'beide' | 'karte'
@@ -390,7 +387,9 @@ async function handleAuthState(user) {
       return;
     }
     currentUid = user.uid;
-    try { istAdminUser = (await getDoc(doc(db, "admins", user.uid))).exists(); } catch (e) { istAdminUser = false; }
+    try { istAdminEcht = (await getDoc(doc(db, "admins", user.uid))).exists(); } catch (e) { istAdminEcht = false; }
+    istAdminUser = istAdminEcht;
+    aktualisiereAnsichtBtn();
     showOnly(setupScreen);
     initSetupScreen();
   } catch (err) {
@@ -1788,6 +1787,20 @@ function showToast(msg) {
   toastTimer = setTimeout(() => toastEl.classList.remove("show"), 3200);
 }
 
+// Admin kann testweise die Ansicht normaler Nutzer ansehen (nur Oberfläche, Rechte bleiben unverändert)
+const ansichtBtn = el("ansichtBtn");
+function aktualisiereAnsichtBtn() {
+  ansichtBtn.classList.toggle("hidden", !istAdminEcht);
+  ansichtBtn.textContent = istAdminUser ? "👁 Nutzeransicht" : "↩ Admin-Ansicht";
+}
+ansichtBtn.addEventListener("click", () => {
+  istAdminUser = !istAdminUser;
+  aktualisiereAnsichtBtn();
+  korrekturBereich.classList.toggle("hidden", !istAdminUser);
+  [renderDienstplan, renderKassenbuch, renderBericht].forEach((f) => { try { f(); } catch (e) { console.warn(e); } });
+  showToast(istAdminUser ? "Admin-Ansicht" : "Nutzeransicht: so sehen es normale Nutzer.");
+});
+
 changeSessionBtn.addEventListener("click", leaveApp);
 logoutBtn.addEventListener("click", () => {
   stoppeDienstplan();
@@ -2237,7 +2250,7 @@ platzBar.addEventListener("click", () => {
 
 
 // Sichtbare Versionsangabe unten auf der Seite (zeigt, ob wirklich die neue Datei geladen wurde)
-const APP_VERSION = "2026-12-14-v9";
+const APP_VERSION = "2026-12-14-v10";
 (function () {
   const v = document.createElement("div");
   v.textContent = "App-Version " + APP_VERSION;
