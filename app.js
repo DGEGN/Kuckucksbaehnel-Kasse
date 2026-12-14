@@ -19,20 +19,18 @@ import {
 // Firebase-Konsole -> Projekteinstellungen -> "Meine Apps" -> Web-App
 // ---------------------------------------------------------
 const firebaseConfig = {
-  apiKey: "AIzaSyCpfHTMh8zx2hmcxjF-ayIjW0lFtJcBtSM",
-  authDomain: "kuckuck-fahrkarten.firebaseapp.com",
-  databaseURL: "https://kuckuck-fahrkarten-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "kuckuck-fahrkarten",
-  storageBucket: "kuckuck-fahrkarten.firebasestorage.app",
-  messagingSenderId: "732559401683",
-  appId: "1:732559401683:web:dbfb8ef56c85c73de46a26"
+  apiKey: "DEIN_API_KEY",
+  authDomain: "DEIN_PROJEKT.firebaseapp.com",
+  projectId: "DEIN_PROJEKT",
+  storageBucket: "DEIN_PROJEKT.appspot.com",
+  messagingSenderId: "DEINE_SENDER_ID",
+  appId: "DEINE_APP_ID"
 };
 
 // TODO: Web-App-URL des Google Apps Script (endet auf "/exec"), siehe
 // google-apps-script.gs für Code + Einrichtung. Leer lassen/Platzhalter
 // stehen lassen, um die Google-Sheets-Übertragung vorerst zu deaktivieren.
-const GOOGLE_SHEETS_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbxCcl_HOSmDsKFRPWv6T2H2KNoYQ3N0z8EE2hI58OzYCb5ipMTTXWgxGil8RyazrWCZ/exec";
-
+const GOOGLE_SHEETS_WEBHOOK_URL = "DEINE_APPS_SCRIPT_WEB_APP_URL";
 
 const firebaseApp = initializeApp(firebaseConfig);
 const db = getFirestore(firebaseApp);
@@ -271,6 +269,12 @@ const berichtGruppenAutoWert = el("berichtGruppenAutoWert");
 const berichtGruppenStandort = el("berichtGruppenStandort");
 const berichtGesamt = el("berichtGesamt");
 const berichtKarte = el("berichtKarte");
+const berichtOnline = el("berichtOnline");
+const berichtOnlineAuto = el("berichtOnlineAuto");
+const berichtOnlineAutoWert = el("berichtOnlineAutoWert");
+const onlineBlock = el("onlineBlock");
+const onlineListEl = el("onlineList");
+const onlineSummeEl = el("onlineSumme");
 const berichtKarteAuto = el("berichtKarteAuto");
 const berichtKarteAutoWert = el("berichtKarteAutoWert");
 const berichtGutscheinFamilie = el("berichtGutscheinFamilie");
@@ -353,6 +357,9 @@ let endbestandCounts = {}; // { "<cents>": Anzahl } – Stückelung des gezählt
 
 let saleQty = {}; // Ticketart-Schlüssel -> Anzahl im aktuellen (noch nicht abgeschlossenen) Verkauf
 let gutscheinQty = { familie: 0, einzelperson: 0 }; // eingelöste Gutscheine im aktuellen Verkauf
+let onlineQty = {};       // pretix-Online-Tickets (bereits bezahlt) im aktuellen Verkauf, nur Neustadt
+let resModus = "gruppe";  // "gruppe" | "online": wie die gewählte Reservierung abgehakt wird
+let onlineSumCents = 0;   // Wert aller heute ausgegebenen Online-Tickets (Kassenpreise)
 let gruppenQty = { ge: 0, gk: 0 }; // Anzahl Gruppenfahrkarten im aktuellen Verkauf
 let gruppenPreis = { ge: 0, gk: 0 }; // freier Einzelpreis (Cent) im aktuellen Verkauf, nicht aus dem Preise-Tab
 let artikelQty = { auf: 0 }; // Anzahl sonstiger Artikel (z. B. Aufkleber/Postkarte) im aktuellen Verkauf
@@ -746,6 +753,43 @@ function artikelTotalCents() {
   return ARTIKEL_TYPES.reduce((sum, a) => sum + (artikelQty[a.key] || 0) * (preise[a.key] || 0), 0);
 }
 
+function onlineAktiv() { return !!session && session.standort === "neustadt"; }
+function onlineTotalCents() {
+  if (!onlineAktiv()) return 0;
+  return TICKET_TYPES.reduce((sum, t) => sum + (onlineQty[t.key] || 0) * (preise[t.key] || 0), 0);
+}
+
+function renderOnlineList() {
+  onlineBlock.classList.toggle("hidden", !onlineAktiv());
+  if (!onlineAktiv()) return;
+  onlineListEl.innerHTML = TICKET_TYPES.map((t) => {
+    const qty = onlineQty[t.key] || 0;
+    return `<li class="sale-row">
+      <div><span class="sale-name">${t.label}</span><span class="sale-price">${euro(preise[t.key] || 0)} Kassenpreis</span></div>
+      <div class="sale-stepper">
+        <button type="button" class="sale-step-btn" data-action="minus" data-key="${t.key}" aria-label="weniger ${t.label}">−</button>
+        <input type="text" inputmode="numeric" class="sale-qty" data-key="${t.key}" value="${qty}">
+        <button type="button" class="sale-step-btn" data-action="plus" data-key="${t.key}" aria-label="mehr ${t.label}">+</button>
+      </div>
+      <span class="sale-subtotal">${euro(qty * (preise[t.key] || 0))}</span>
+    </li>`;
+  }).join("");
+  onlineListEl.querySelectorAll(".sale-step-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const key = btn.dataset.key;
+      onlineQty[key] = Math.max(0, (onlineQty[key] || 0) + (btn.dataset.action === "plus" ? 1 : -1));
+      renderOnlineList(); updateRgDisplay();
+    });
+  });
+  onlineListEl.querySelectorAll(".sale-qty").forEach((input) => {
+    input.addEventListener("change", () => {
+      onlineQty[input.dataset.key] = Math.max(0, parseInt(input.value, 10) || 0);
+      renderOnlineList(); updateRgDisplay();
+    });
+  });
+  onlineSummeEl.textContent = euro(onlineTotalCents());
+}
+
 function gutscheinPreis(key) {
   const g = GUTSCHEIN_TYPES.find((x) => x.key === key);
   return g ? (preise[g.preisTicket] || 0) : 0;
@@ -799,6 +843,7 @@ function renderSaleList() {
   renderGruppenList();
   renderArtikelList();
   renderGutscheinList();
+  renderOnlineList();
 }
 
 function renderGruppenList() {
@@ -947,7 +992,7 @@ function updateRgDisplay() {
   gutscheinAbzugEl.textContent = "− " + euro(gutscheinAbzugCents());
   zuZahlenEl.textContent = euro(zuZahlenCents());
   const total = zuZahlenCents();
-  const bruttoGesamt = saleTotalCents() + gruppenTotalCents() + artikelTotalCents();
+  const bruttoGesamt = saleTotalCents() + gruppenTotalCents() + artikelTotalCents() + onlineTotalCents();
 
   if (zahlweise === "karte") {
     karteBetragValue.textContent = euro(total);
@@ -1012,7 +1057,7 @@ rgSchnellwahl.addEventListener("click", (e) => {
 rgReset.addEventListener("click", () => {
   gewaehlteRes = null; renderResPanel();
   saleQty = {}; gruppenQty = { ge: 0, gk: 0 }; gruppenPreis = { ge: 0, gk: 0 };
-  artikelQty = { auf: 0 };
+  artikelQty = { auf: 0 }; onlineQty = {};
   gutscheinQty = { familie: 0, einzelperson: 0 }; rgGegebenCents = 0;
   rgVerbuchenHint.textContent = "";
   renderSaleList();
@@ -1106,7 +1151,7 @@ async function stornoBuchung(buchung, btnEl) {
 }
 
 rgVerbuchen.addEventListener("click", async () => {
-  const bruttoTotal = saleTotalCents() + gruppenTotalCents() + artikelTotalCents();
+  const bruttoTotal = saleTotalCents() + gruppenTotalCents() + artikelTotalCents() + onlineTotalCents();
   const zuZahlen = zuZahlenCents();
   const istBar = zahlweise === "bar";
   if (!(bruttoTotal > 0 && (!istBar || rgGegebenCents >= zuZahlen))) return;
@@ -1115,15 +1160,18 @@ rgVerbuchen.addEventListener("click", async () => {
     .map((g) => ({ ...g, anzahl: gruppenQty[g.key], einzelpreis: gruppenPreis[g.key] }));
   const artikelPosten = ARTIKEL_TYPES.filter((a) => (artikelQty[a.key] || 0) > 0)
     .map((a) => ({ ...a, anzahl: artikelQty[a.key], einzelpreis: preise[a.key] || 0 }));
-  if (!posten.length && !gruppenPosten.length && !artikelPosten.length) return;
+  const onlinePosten = onlineAktiv() ? TICKET_TYPES.filter((t) => (onlineQty[t.key] || 0) > 0).map((t) => ({ ...t, anzahl: onlineQty[t.key] })) : [];
+  if (!posten.length && !gruppenPosten.length && !artikelPosten.length && !onlinePosten.length) return;
   const gutscheinPosten = GUTSCHEIN_TYPES.filter((g) => (gutscheinQty[g.key] || 0) > 0).map((g) => ({ ...g, anzahl: gutscheinQty[g.key], wert: gutscheinQty[g.key] * gutscheinPreis(g.key) }));
 
+  const gewResModus = resModus;
   const gewRes = gewaehlteRes; // Kopie: der Live-Listener setzt gewaehlteRes auf null, sobald die Reservierung gelöscht wurde
   rgVerbuchen.disabled = true;
   try {
     // Fahrgäste, die dieser Verkauf hinzufügen würde (Familienticket = 4 Personen, Gruppenfahrkarten je 1 Person)
     const kategorieSummen = {};
     posten.forEach((p) => { kategorieSummen[p.kategorie] = (kategorieSummen[p.kategorie] || 0) + p.anzahl * (p.personen || 1); });
+    onlinePosten.forEach((p) => { kategorieSummen[p.kategorie] = (kategorieSummen[p.kategorie] || 0) + p.anzahl * (p.personen || 1); });
     gruppenPosten.forEach((g) => { kategorieSummen[g.kategorie] = (kategorieSummen[g.kategorie] || 0) + g.anzahl * (g.personen || 1); });
     const neuePersonen = Object.values(kategorieSummen).reduce((a, b) => a + b, 0);
 
@@ -1143,6 +1191,7 @@ rgVerbuchen.addEventListener("click", async () => {
     const grundTeile = posten.map((p) => `${p.anzahl}× ${p.label}`);
     grundTeile.push(...gruppenPosten.map((g) => `${g.anzahl}× ${g.label} (${euro(g.einzelpreis)}/Person)`));
     grundTeile.push(...artikelPosten.map((a) => `${a.anzahl}× ${a.label}`));
+    grundTeile.push(...onlinePosten.map((p) => `${p.anzahl}× ${p.label} (online bezahlt, pretix)`));
     if (gutscheinPosten.length) grundTeile.push(...gutscheinPosten.map((g) => `− ${g.anzahl}× ${g.label}`));
     const grund = "Verkauf: " + grundTeile.join(", ");
 
@@ -1159,6 +1208,13 @@ rgVerbuchen.addEventListener("click", async () => {
       const ref = await addDoc(eintraegeRef, {
         ticket: g.key, anzahl: g.anzahl, einzelpreis: g.einzelpreis,
         summe: g.anzahl * g.einzelpreis, kasse: session.kasse, zahlweise, zeit: serverTimestamp()
+      });
+      verkaufEintragIds.push(ref.id);
+    }
+    for (const p of onlinePosten) {
+      const ref = await addDoc(eintraegeRef, {
+        ticket: p.key, anzahl: p.anzahl, einzelpreis: preise[p.key] || 0,
+        summe: p.anzahl * (preise[p.key] || 0), kasse: session.kasse, zahlweise: "online", zeit: serverTimestamp()
       });
       verkaufEintragIds.push(ref.id);
     }
@@ -1182,7 +1238,9 @@ rgVerbuchen.addEventListener("click", async () => {
 
     const rueckgeld = istBar ? Math.max(0, rgGegebenCents - zuZahlen) : 0;
     let hint;
-    if (zuZahlen === 0) {
+    if (zuZahlen === 0 && onlinePosten.length && !posten.length && !gruppenPosten.length && !artikelPosten.length) {
+      hint = "Online-Tickets ausgegeben, kein Betrag fällig.";
+    } else if (zuZahlen === 0) {
       hint = "Verkauf komplett mit Gutschein bezahlt, kein Betrag fällig.";
     } else if (istBar) {
       hint = `${euro(zuZahlen)} erhalten, ${euro(rueckgeld)} Rückgeld.`;
@@ -1204,6 +1262,7 @@ rgVerbuchen.addEventListener("click", async () => {
           const ref = await addDoc(collection(fahrtRef, "ereignisse"), {
             kategorie: kat, anzahl: anz, kasse: session.kasse, zeit: serverTimestamp(),
             standort: session.standort,
+            ...(kat !== "gruppen" && gewRes && gewResModus === "online" ? { hinweis: "Online-Reservierung: " + gewRes.name } : {}),
             ...(kat === "gruppen" && gewRes ? {
               gruppenName: gewRes.name,
               erwachsene: (gruppenPosten.find((g) => g.key === "ge") || {}).anzahl || 0,
@@ -1214,7 +1273,7 @@ rgVerbuchen.addEventListener("click", async () => {
           ereignisIds.push(ref.id);
         }
         // Gewählte Gruppenreservierung als "angekommen" abhaken (= Reservierung löschen)
-        if (gewRes && (kategorieSummen.gruppen || 0) > 0) {
+        if (gewRes && ((gewResModus === "gruppe" && (kategorieSummen.gruppen || 0) > 0) || (gewResModus === "online" && onlinePosten.length))) {
           await deleteDoc(doc(fahrtRef, "reservierungen", gewRes.id));
           reservierungDetails = { name: gewRes.name, daten: gewRes.daten };
         }
@@ -1235,7 +1294,8 @@ rgVerbuchen.addEventListener("click", async () => {
       fahrtId: (fahrtSnap && fahrtSnap.exists() && fahrtGezaehlt) ? session.fahrtId : null,
       posten: posten.map((p) => ({ ticket: p.key, label: p.label, anzahl: p.anzahl, einzelpreis: preise[p.key] || 0 }))
         .concat(gruppenPosten.map((g) => ({ ticket: g.key, label: g.label, anzahl: g.anzahl, einzelpreis: g.einzelpreis })))
-        .concat(artikelPosten.map((a) => ({ ticket: a.key, label: a.label, anzahl: a.anzahl, einzelpreis: a.einzelpreis }))),
+        .concat(artikelPosten.map((a) => ({ ticket: a.key, label: a.label, anzahl: a.anzahl, einzelpreis: a.einzelpreis })))
+        .concat(onlinePosten.map((p) => ({ ticket: p.key, label: p.label + " (online)", anzahl: p.anzahl, einzelpreis: preise[p.key] || 0 }))),
       verkaufEintragIds,
       gutscheine: gutscheinPosten.map((g) => ({ typ: g.key, label: g.label, anzahl: g.anzahl, wert: g.wert })),
       gutscheinEintragIds,
@@ -1248,7 +1308,7 @@ rgVerbuchen.addEventListener("click", async () => {
 
     gewaehlteRes = null; renderResPanel();
     saleQty = {}; gruppenQty = { ge: 0, gk: 0 }; gruppenPreis = { ge: 0, gk: 0 };
-    artikelQty = { auf: 0 };
+    artikelQty = { auf: 0 }; onlineQty = {};
     gutscheinQty = { familie: 0, einzelperson: 0 }; rgGegebenCents = 0;
     renderSaleList();
     updateRgDisplay();
@@ -1491,6 +1551,7 @@ function subscribeBericht() {
     aktiveTicketTypes().forEach((t) => { if (!ticketBestand[t.key]) ticketBestand[t.key] = {}; });
 
     berichtGruppen.value = d.gruppenEinnahme != null ? (d.gruppenEinnahme / 100).toFixed(2).replace(".", ",") : "";
+    berichtOnline.value = d.onlineBetrag != null ? (d.onlineBetrag / 100).toFixed(2).replace(".", ",") : "";
     berichtKarte.value = d.kartenzahlung != null ? (d.kartenzahlung / 100).toFixed(2).replace(".", ",") : "";
     berichtGutscheinFamilie.value = d.gutscheinFamilieAnzahl != null ? d.gutscheinFamilieAnzahl : "";
     berichtGutscheinEinzel.value = d.gutscheinEinzelAnzahl != null ? d.gutscheinEinzelAnzahl : "";
@@ -1505,9 +1566,10 @@ function subscribeVerkaeufe() {
   unsubVerkaeufe = onSnapshot(ref, (snap) => {
     const sums = {};
     aktiveTicketTypes().forEach((t) => { sums[t.key] = { anzahl: 0, umsatz: 0 }; });
-    let artikelBar = 0;
+    let artikelBar = 0, onlineSumme = 0;
     snap.forEach((d) => {
       const x = d.data();
+      if (x.zahlweise === "online") onlineSumme += x.summe || 0;
       if (!sums[x.ticket]) sums[x.ticket] = { anzahl: 0, umsatz: 0 };
       sums[x.ticket].anzahl += x.anzahl || 0;
       sums[x.ticket].umsatz += x.summe || 0;
@@ -1516,6 +1578,7 @@ function subscribeVerkaeufe() {
       }
     });
     verkaeufeSums = sums;
+    onlineSumCents = onlineSumme;
     renderBericht();
     renderKassenbuch();
   }, (err) => showToast("Fehler beim Laden der Verkäufe: " + err.message));
@@ -1565,6 +1628,11 @@ function gruppenVerkaufSummeCents() {
   return (verkaeufeSums.ge ? verkaeufeSums.ge.umsatz : 0) + (verkaeufeSums.gk ? verkaeufeSums.gk.umsatz : 0);
 }
 
+// Wert der online (pretix) bezahlten Tickets: leeres Feld = automatisch aus den Verkäufen
+function onlineBetragCents() {
+  return berichtOnline.value.trim() === "" ? onlineSumCents : toCents(berichtOnline.value);
+}
+
 function renderBericht() {
   let gesamteinnahme = 0;
   berichtBody.innerHTML = aktiveTicketTypes().map((t) => {
@@ -1599,7 +1667,9 @@ function renderBericht() {
   berichtGutscheinFamilieAutoWert.textContent = gutscheineSums.familie || 0;
   berichtGutscheinEinzelAutoWert.textContent = gutscheineSums.einzelperson || 0;
 
-  const abzug = kartenzahlungCents + gutscheinFamilieBetrag + gutscheinEinzelBetrag;
+  const onlineCents = onlineBetragCents();
+  berichtOnlineAutoWert.textContent = euro(onlineSumCents);
+  const abzug = kartenzahlungCents + gutscheinFamilieBetrag + gutscheinEinzelBetrag + onlineCents;
   berichtSummeAbzug.textContent = euro(abzug);
   const bargeld = gesamteinnahme - abzug;
   berichtBargeld.textContent = euro(bargeld);
@@ -1631,11 +1701,15 @@ function updateBerichtDiff(bargeldCents, appUmsatzCents) {
   berichtDiffRow.classList.toggle("diff-bad", diff !== 0);
 }
 
-[berichtGruppen, berichtKarte, berichtGutscheinFamilie, berichtGutscheinEinzel].forEach((input) => {
+[berichtGruppen, berichtKarte, berichtOnline, berichtGutscheinFamilie, berichtGutscheinEinzel].forEach((input) => {
   input.addEventListener("input", renderBericht);
 });
 berichtKarteAuto.addEventListener("click", () => {
   berichtKarte.value = (kartenzahlungSummeCents() / 100).toFixed(2).replace(".", ",");
+  renderBericht();
+});
+berichtOnlineAuto.addEventListener("click", () => {
+  berichtOnline.value = (onlineSumCents / 100).toFixed(2).replace(".", ",");
   renderBericht();
 });
 berichtGruppenAuto.addEventListener("click", () => {
@@ -1657,6 +1731,7 @@ berichtSpeichern.addEventListener("click", async () => {
       fahrtag: session.fahrtag, standort: session.standort,
       ticketBestand,
       kartenzahlung: toCents(berichtKarte.value),
+      onlineBetrag: berichtOnline.value.trim() === "" ? null : toCents(berichtOnline.value),
       gruppenEinnahme: toCents(berichtGruppen.value),
       gutscheinFamilieAnzahl: Math.max(0, parseInt(berichtGutscheinFamilie.value, 10) || 0),
       gutscheinEinzelAnzahl: Math.max(0, parseInt(berichtGutscheinEinzel.value, 10) || 0),
@@ -1689,7 +1764,8 @@ function buildBerichtPayload() {
   const gutscheinEinzelBetrag = gutscheinEinzelAnzahl * (preise.ra || 0);
 
   const kartenzahlung = toCents(berichtKarte.value);
-  const summeAbzug = kartenzahlung + gutscheinFamilieBetrag + gutscheinEinzelBetrag;
+  const onlineBetrag = onlineBetragCents();
+  const summeAbzug = kartenzahlung + gutscheinFamilieBetrag + gutscheinEinzelBetrag + onlineBetrag;
   const bargeldEinnahmen = gesamteinnahme - summeAbzug;
   const appUmsatz = verkaufBarSummeCents();
   const differenz = appUmsatz - bargeldEinnahmen;
@@ -1697,7 +1773,7 @@ function buildBerichtPayload() {
   return {
     fahrtag: session.fahrtag, standort: session.standort, kasse: session.kasse,
     zeilen, gruppenEinnahme, gesamteinnahme,
-    kartenzahlung,
+    kartenzahlung, onlineBetrag,
     gutscheinFamilie: { anzahl: gutscheinFamilieAnzahl, betrag: gutscheinFamilieBetrag },
     gutscheinEinzel: { anzahl: gutscheinEinzelAnzahl, betrag: gutscheinEinzelBetrag },
     summeAbzug, bargeldEinnahmen, appUmsatz, differenz,
@@ -1744,6 +1820,7 @@ berichtCsv.addEventListener("click", async () => {
   zeilen.push(`Gruppen in ${STANDORT_LABEL[session.standort] || session.standort}: ${berichtGruppen.value || "0,00"} €`);
   zeilen.push(`Gesamteinnahme: ${berichtGesamt.textContent}`);
   zeilen.push(`Kartenzahlung: ${euro(toCents(berichtKarte.value))}`);
+  zeilen.push(`Online-Tickets (pretix, bereits bezahlt): ${euro(onlineBetragCents())}`);
   zeilen.push(`Familien-Gutscheine: ${berichtGutscheinFamilie.value || "0"} Stück (${berichtGutscheinFamilieBetrag.textContent})`);
   zeilen.push(`Einzelperson-Gutscheine: ${berichtGutscheinEinzel.value || "0"} Stück (${berichtGutscheinEinzelBetrag.textContent})`);
   zeilen.push(`Bargeldeinnahmen (erwartet): ${berichtBargeld.textContent}`);
@@ -2232,18 +2309,28 @@ function renderResPanel() {
     return `<li class="sale-row res-row${gew ? " res-gewaehlt" : ""}">
       <div><span class="sale-name">${escapeHtml(r.name)}</span>
       <span class="sale-price">angemeldet: ${r.anzahl} Personen${aufteilung}</span></div>
-      <button type="button" class="btn ${gew ? "btn-ghost" : "btn-brass"} btn-small" data-res="${r.id}">${gew ? "Abwählen" : "Auswählen"}</button>
+      <button type="button" class="btn ${gew ? "btn-ghost" : "btn-brass"} btn-small" data-res="${r.id}">${gew ? "Abwählen" : "Gruppe"}</button>
+      ${!gew && onlineAktiv() ? `<button type="button" class="btn btn-ghost btn-small" data-res-online="${r.id}">Online</button>` : ""}
     </li>`;
-  }).join("") + (gewaehlteRes ? `<li class="rg-hint">Tatsächliche Anzahl unten bei „Gruppe Erwachsene“ / „Gruppe Kind“ anpassen und den Einzelpreis eintragen. Beim Abschluss wird die Gruppe in der Fahrgastzählapp als angekommen abgehakt und mit der tatsächlichen Zahl gezählt.</li>` : "");
+  }).join("") + (gewaehlteRes && resModus === "online" ? `<li class="rg-hint">Online-Reservierung: Tickets unten bei „Online-Tickets (pretix)“ eintragen. Beim Abschluss wird die Reservierung als angekommen abgehakt und die Plätze als besetzt gezählt.</li>` : gewaehlteRes ? `<li class="rg-hint">Tatsächliche Anzahl unten bei „Gruppe Erwachsene“ / „Gruppe Kind“ anpassen und den Einzelpreis eintragen. Beim Abschluss wird die Gruppe in der Fahrgastzählapp als angekommen abgehakt und mit der tatsächlichen Zahl gezählt.</li>` : "");
+  resListe.querySelectorAll("button[data-res-online]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const r = reservierungen.find((x) => x.id === btn.dataset.resOnline);
+      if (!r) return;
+      gewaehlteRes = r; resModus = "online";
+      gruppenQty = { ge: 0, gk: 0 };
+      renderResPanel(); renderSaleList(); updateRgDisplay();
+    });
+  });
   resListe.querySelectorAll("button[data-res]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const r = reservierungen.find((x) => x.id === btn.dataset.res);
       if (!r) return;
       if (gewaehlteRes && gewaehlteRes.id === r.id) {
         gewaehlteRes = null;
-        gruppenQty = { ge: 0, gk: 0 };
+        if (resModus === "gruppe") gruppenQty = { ge: 0, gk: 0 };
       } else {
-        gewaehlteRes = r;
+        gewaehlteRes = r; resModus = "gruppe";
         const kinder = r.kinder != null ? r.kinder : 0;
         const erw = r.erwachsene != null ? r.erwachsene : Math.max(0, r.anzahl - kinder);
         gruppenQty = { ge: erw, gk: kinder };
@@ -2276,7 +2363,7 @@ platzBar.addEventListener("click", () => {
 
 
 // Sichtbare Versionsangabe unten auf der Seite (zeigt, ob wirklich die neue Datei geladen wurde)
-const APP_VERSION = "2026-12-14-v15";
+const APP_VERSION = "2026-12-14-v16";
 (function () {
   const v = document.createElement("div");
   v.textContent = "App-Version " + APP_VERSION;

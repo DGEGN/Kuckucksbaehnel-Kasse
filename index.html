@@ -193,6 +193,15 @@
             <span id="artikelSummeVerkauf" class="kb-mono">0,00&nbsp;€</span>
           </div>
 
+          <div id="onlineBlock" class="hidden">
+            <div class="gutschein-head">Online-Tickets (pretix) <span class="opt">(schon bezahlt, kein Bargeld – zählen als Fahrgäste und im Ticketbestand)</span></div>
+            <ul class="sale-list" id="onlineList"><!-- per JS befüllt --></ul>
+            <div class="sale-total-row">
+              <span>Online bezahlt (Wert, nichts zu zahlen)</span>
+              <span id="onlineSumme" class="kb-mono">0,00&nbsp;€</span>
+            </div>
+          </div>
+
           <div class="gutschein-head">Gutscheine eingelöst</div>
           <ul class="sale-list" id="gutscheinList"><!-- per JS befüllt --></ul>
           <div class="sale-total-row kb-minus">
@@ -423,6 +432,13 @@
             </div>
           </div>
           <div class="field">
+            <label for="berichtOnline">Online-Tickets (pretix, bereits bezahlt) – Wert zu Kassenpreisen <span class="opt">(leer = automatisch)</span></label>
+            <div class="kb-anfangsbestand-row">
+              <input type="text" id="berichtOnline" inputmode="decimal" placeholder="automatisch">
+              <button type="button" class="btn btn-ghost btn-small" id="berichtOnlineAuto">Auto: <span id="berichtOnlineAutoWert">0,00&nbsp;€</span></button>
+            </div>
+          </div>
+          <div class="field">
             <label for="berichtGutscheinFamilie">Familien-Gutscheine (Anzahl, à Preis Hin- Rückfahrt Familie)</label>
             <div class="kb-anfangsbestand-row">
               <input type="text" id="berichtGutscheinFamilie" inputmode="numeric" placeholder="0">
@@ -446,7 +462,7 @@
             <span id="berichtSummeEinnahme" class="kb-mono">0,00&nbsp;€</span>
           </div>
           <div class="kb-summary-row kb-minus">
-            <span>− Karte, Familien- &amp; Einzelperson-Gutscheine</span>
+            <span>− Karte, Gutscheine &amp; Online-Tickets</span>
             <span id="berichtSummeAbzug" class="kb-mono">0,00&nbsp;€</span>
           </div>
           <div class="kb-summary-row kb-total">
