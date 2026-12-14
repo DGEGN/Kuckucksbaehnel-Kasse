@@ -100,14 +100,14 @@
 
   <div class="kurz-box">
     <strong>Kurz gesagt</strong>
-    Tickets verkaufen (bar, Karte oder mit Gutschein), Kassenbuch führen, Verkaufsberichte erstellen und
+    Tickets verkaufen (bar, Karte oder mit Gutschein), Kassenbuch führen, Verkaufsberichte erstellen, den Dienst planen und
     optional an Google Sheets senden – nach Anmeldung mit Museums-E-Mail und Freigabe durch einen Admin.
     Jeder Standort (Neustadt, Lambrecht, Elmstein) hat sein eigenes Kassenbuch und eigene Preise. Die
     verkauften Tickets zählen automatisch als Fahrgäste in der Fahrgastzählapp mit.
   </div>
 
-  <p class="stand">Stand: September 2026 · Praxisleitfaden zur aktuellen Version (mit Standorten,
-    Gutscheinen, Storno, Google-Sheets-Export und Elmstein-Sonderticket)</p>
+  <p class="stand">Stand: Dezember 2026 · Praxisleitfaden zur aktuellen Version (mit Standorten, Gutscheinen, Gruppen,
+    Storno, Kassenschnitt, Tagesabschluss, Dienstplan und Google-Sheets-Export)</p>
   <p class="fusszeile">Kassenapp · Kuckucks-Bähnel</p>
 
   <div class="inhalt">
@@ -132,6 +132,11 @@
       <li><a href="#ansicht">Ansicht: Kompakt/Ausführlich</a></li>
       <li><a href="#mehrere-kassen">Mehrere Kassen gleichzeitig</a></li>
       <li><a href="#kasse-wechseln">Kasse wechseln, Abmelden</a></li>
+      <li><a href="#gruppen-artikel">Gruppen, Reservierungen und Aufkleber/Postkarte</a></li>
+      <li><a href="#vollbesetzt">Freie Plätze und „Vollbesetzt"-Alarm</a></li>
+      <li><a href="#rechte">Rechte: Barverkauf, Admin und Storno</a></li>
+      <li><a href="#tagesabschluss">Kassenschnitt, Tagesabschluss und Änderungsprotokoll</a></li>
+      <li><a href="#dienstplan">Dienstplan</a></li>
       <li><a href="#kurzanleitung">Kurzanleitung für den Schalter</a></li>
     </ol>
   </div>
@@ -162,7 +167,10 @@
     Möglichkeit, sich abzumelden.</p>
 
   <h2 id="standort-rolle">3. Standort und Rolle wählen</h2>
-  <p>Nach der Anmeldung wählt man zunächst den <strong>Standort</strong>:</p>
+  <p>Direkt nach der Anmeldung lässt sich oben im Feld <strong>„Dein Name"</strong> der eigene Name für den
+    Dienstplan speichern. Über <strong>„📅 Dienstplan öffnen"</strong> kommt man zum Dienstplan, ohne erst
+    eine Kasse zu öffnen (siehe <a href="#dienstplan">Dienstplan</a>). Für den Verkauf wählt man den
+    <strong>Standort</strong>:</p>
   <table>
     <tr><th>Standort</th><th>Besonderheit</th></tr>
     <tr><td>Neustadt</td><td>Standard-Ticketarten</td></tr>
@@ -194,6 +202,10 @@
   <p>Im Verkauf-Tab die gewünschten Ticketarten mit <span class="taste">−</span>/<span class="taste">+</span>
     auswählen oder die Anzahl direkt eintippen. Die Ticketsumme wird automatisch aus den hinterlegten
     Preisen berechnet und angezeigt.</p>
+  <p>Der <strong>Kassenbon</strong> (Zahlweise, Gegeben, Rückgeld) bleibt am PC/Tablet beim Scrollen
+    rechts mitlaufen. Am Handy gibt es unten eine feste Leiste mit der Summe und dem Knopf
+    <strong>„Zum Kassenbon ↓"</strong>. Nach dem Abschluss eines Verkaufs springt die Ansicht automatisch
+    wieder nach oben, damit der nächste Kunde direkt bedient werden kann.</p>
 
   <h2 id="gutscheine">6. Gutscheine einlösen</h2>
   <p>Unter den Tickets befindet sich der Bereich <strong>„Gutscheine eingelöst"</strong> mit eigenen
@@ -250,7 +262,9 @@
 
   <h2 id="storno">12. Buchung stornieren</h2>
   <p>Jede noch nicht stornierte Buchung (Verkauf, manuelle Ein-/Auszahlung, Kartenzahlung) lässt sich über
-    <strong>„Stornieren"</strong> rückgängig machen – nach Bestätigung.</p>
+    <strong>„Stornieren"</strong> rückgängig machen – nach Bestätigung. Normale Nutzer können nur
+    <strong>eigene</strong> Buchungen stornieren, Admins alle (siehe <a href="#rechte">Rechte</a>). Nach dem
+    Tageswechsel (Mitternacht) ist kein Storno mehr möglich.</p>
   <div class="wichtig"><strong>Was dabei mit rückgängig gemacht wird</strong>Bei einem Ticketverkauf
     werden automatisch auch die zugehörigen Verkaufs-/Gutschein-Einträge (verschwinden aus dem
     Verkaufsbericht) sowie die automatisch gezählten Fahrgäste in der Fahrgastzählapp rückgängig gemacht.</div>
@@ -309,12 +323,110 @@
     ändern, ohne sich neu anzumelden. <strong>„Abmelden"</strong> beendet die Anmeldung ganz, z. B. um ein
     anderes Konto zu verwenden.</p>
 
-  <h2 id="kurzanleitung">20. Kurzanleitung für den Schalter</h2>
+  <h2 id="gruppen-artikel">20. Gruppen, Reservierungen und Aufkleber/Postkarte</h2>
+  <p>Für <strong>Gruppen</strong> zeigt die Kasse die in der Fahrgastzählapp angelegten Reservierungen der
+    gewählten Fahrt an. Eine Gruppe antippen, die <strong>tatsächliche Anzahl</strong> (Erwachsene und
+    Kinder) eintragen und wie gewohnt verkaufen. Beim Abschluss wird die Gruppe in der Fahrgastzählapp
+    als <strong>angekommen</strong> abgehakt und mit der tatsächlichen Zahl gebucht. Bei alten Reservierungen,
+    die nur eine Gesamtzahl haben, zählt diese als Erwachsene.</p>
+  <p>Zusätzlich gibt es den Artikel <strong>„Aufkleber/Postkarte"</strong> (Preis im Preise-Tab). Er zählt
+    nicht als Fahrgast, erscheint aber im Kassenbuch und wird bei einer Barzahlung dem Barumsatz zugerechnet.</p>
+
+  <h2 id="vollbesetzt">21. Freie Plätze und „Vollbesetzt"-Alarm</h2>
+  <p>Im Verkauf-Tab zeigt eine Leiste die <strong>noch freien Plätze</strong> der Fahrt für den Standort
+    (Sitzplätze abzüglich Belegung, Reservierungen und der Reserve für Lambrecht – so wie in der
+    Fahrgastzählapp). Ist der Zug voll, erscheint das Fenster <strong>„Vollbesetzt"</strong> und der
+    Schulgong läuft in Dauerschleife, bis man <strong>OK</strong> drückt. Nur OK beendet den Ton.</p>
+  <div class="tipp"><strong>Tipp</strong>Tippt man auf die Platz-Leiste, erscheint eine kurze
+    Diagnose (Zahlen für die Fehlersuche), falls die Platzzahl nicht zur Fahrgastzählapp passt. Die
+    Versionsnummer („App-Version …") steht ganz unten auf der Seite – bei Problemen bitte nennen.</div>
+
+  <h2 id="rechte">22. Rechte: Barverkauf, Admin und Storno</h2>
+  <table>
+    <tr><th>Funktion</th><th>Normaler Nutzer</th><th>Admin</th></tr>
+    <tr><td>Verkaufen, Kassenbuch führen</td><td>ja</td><td>ja</td></tr>
+    <tr><td>Stornieren</td><td>nur eigene Buchungen</td><td>alle Buchungen</td></tr>
+    <tr><td>Nachtrag/Korrektur im Kassenbuch</td><td>nein</td><td>ja (wird protokolliert)</td></tr>
+    <tr><td>Preise ändern</td><td>nein</td><td>ja</td></tr>
+    <tr><td>Dienstplan: Fahrten, Einplanung, Dienstzeiten</td><td>nein (nur eigene Verfügbarkeit)</td><td>ja</td></tr>
+  </table>
+  <p>Admins haben oben in der Kopfzeile den Knopf <strong>„👁 Nutzeransicht"</strong>. Damit sehen sie die
+    App so, wie normale Nutzer sie sehen; <strong>„↩ Admin-Ansicht"</strong> schaltet zurück.</p>
+
+  <h2 id="tagesabschluss">23. Kassenschnitt, Tagesabschluss und Änderungsprotokoll</h2>
+  <ul>
+    <li><strong>Kassenschnitt:</strong> Im Kassenbuch lässt sich zwischendurch ein Kassenschnitt
+      durchführen (z. B. bei Schichtwechsel). Er hält den Stand fest; Buchungen davor gelten als
+      abgerechnet.</li>
+    <li><strong>Endbestand:</strong> Der <em>gezählte</em> Kassenbestand nach Dienstende ist das, was
+      tatsächlich in der Kasse liegt. Er wird am Folgefahrtag automatisch als Anfangsbestand
+      vorgeschlagen (änderbar).</li>
+    <li><strong>Tagesabschluss um Mitternacht:</strong> Mit dem Datumswechsel (deutsche Zeit) wird der
+      abgelaufene Tag festgeschrieben und als Momentaufnahme mit Prüfsumme gespeichert. Danach lassen sich
+      Buchungen, Kassenbuch und Bericht dieses Tages <strong>nicht mehr ändern</strong> – auch nicht von
+      Admins in der App.</li>
+    <li><strong>Änderungsprotokoll:</strong> Alle Änderungen werden unveränderlich mitprotokolliert (wer,
+      wann, was). Admins können nachträgliche Hinweise als <em>„Nachtrag/Korrektur"</em> eintragen; das
+      ändert keine Originaldaten, sondern wird nur im Protokoll vermerkt.</li>
+  </ul>
+  <div class="wichtig"><strong>Vergleich mit der Kassenapp</strong>Im Verkaufsbericht zeigt dieser
+    Block, wie viel Bargeld laut Bericht erwartet wird und wie viel die App tatsächlich als Barverkauf
+    gebucht hat. Eine Differenz bedeutet meist, dass Zahlen von Hand im Bericht abweichen oder ein
+    Kollege ohne App kassiert hat.</div>
+
+  <h2 id="dienstplan">24. Dienstplan</h2>
+  <p>Der Dienstplan ist ein eigener Tab (auch direkt nach der Anmeldung ohne Kasse erreichbar) und gilt für
+    den <strong>Kassen- und Verkaufsdienst</strong>. Oben den eigenen <strong>Namen</strong> eintragen und
+    speichern, sonst kann niemand einplanen. Mit der Standort-Auswahl wechselt man zwischen Neustadt,
+    Lambrecht und Elmstein.</p>
+  <h3>Kalender</h3>
+  <ul>
+    <li>Der Monatskalender zeigt alle Fahrtage aus der Fahrgastzählapp (🚂 mit Zug).</li>
+    <li>Pro Tag steht <strong>eingeplant/Bedarf</strong> (grün = passt, rot = zu wenig, gelb = mehr als
+      nötig). Ein <strong>★</strong> heißt: du bist an diesem Tag eingeplant.</li>
+    <li>Der Buchstabe im Kalendertag zeigt die Fahrtart: <strong>R</strong> Regelfahrtag (grün),
+      <strong>W</strong> Weinzugfahrt (violett), <strong>N</strong> Nikolausfahrt (rot),
+      <strong>S</strong> Sonderfahrt (orange).</li>
+    <li>Antippen eines Tages zeigt darunter Fahrten, Dienste und Verfügbarkeiten.</li>
+    <li>Oberhalb stehen <strong>„Meine Dienste"</strong>, offene Vertretungen und eine Warnung bei
+      unterbesetzten Fahrtagen.</li>
+  </ul>
+  <h3>Verfügbarkeit melden (alle)</h3>
+  <p>Am gewählten Tag unter <strong>„Verfügbarkeit"</strong> auf <strong>Kann</strong>,
+    <strong>Vielleicht</strong> oder <strong>Kann nicht</strong> tippen (bei Vielleicht/Kann nicht optional mit
+    Hinweis). <strong>Wer „Kann" meldet, wird automatisch eingeplant</strong> (mit der hinterlegten
+    Dienstzeit). Ändert man die Meldung oder nimmt sie zurück, entfällt diese automatische Einplanung wieder.
+    Von einem Admin eingeplante Dienste bleiben davon unberührt.</p>
+  <h3>Diensttausch / Vertretung</h3>
+  <p>Beim eigenen Dienst <strong>„Vertretung suchen"</strong> antippen. Der Dienst erscheint dann bei allen
+    unter „Offene Vertretungen"; wer einspringen kann, tippt auf <strong>„Übernehmen"</strong>. Mit
+    „Suche beenden" nimmt man die Anfrage zurück.</p>
+  <h3>Für Admins</h3>
+  <ul>
+    <li><strong>Fahrt anlegen:</strong> Fahrtart und Zug wählen, dann <strong>„+ Fahrt anlegen"</strong>. Die
+      Fahrt entsteht direkt in der Fahrgastzählapp als <strong>Grundzug mit 300 Sitzplätzen</strong>.
+      <strong>„Art übernehmen"</strong> ändert die Fahrtart des ganzen Tages, <strong>„Sitzplätze
+      ändern"</strong> die Platzzahl. Wagen und Puffer werden weiter in der Fahrgastzählapp gepflegt.</li>
+    <li><strong>Fahrt löschen:</strong> Bei Fehlern mit <strong>„Fahrt löschen"</strong> und Bestätigung. Ist
+      schon gezählt worden, geht diese Zählung verloren. Nur für heute und künftige Tage.</li>
+    <li><strong>Einplanen:</strong> Person wählen (mit ihrer Verfügbarkeit), optional von/bis, dann
+      <strong>„Einplanen"</strong>. Leere Zeiten werden aus den Dienstzeiten übernommen.
+      <strong>„Entfernen"</strong> nimmt jemanden wieder heraus.</li>
+    <li><strong>Bedarf:</strong> Mit − / + die Zahl der benötigten Personen je Tag und Standort
+      einstellen (Standard 2).</li>
+    <li><strong>Dienstzeiten festlegen:</strong> Unter der Tagesansicht je Fahrtart und Zug von/bis für den
+      gewählten Standort eintragen und speichern. Sie hängen von der Fahrtart ab (z. B. andere Zeiten bei
+      der Nikolausfahrt) und erscheinen bei jedem Zug des Tages.</li>
+  </ul>
+  <div class="wichtig"><strong>Vergangene Tage</strong>Der Dienstplan vergangener Tage ist gesperrt und nur
+    noch lesbar.</div>
+
+  <h2 id="kurzanleitung">25. Kurzanleitung für den Schalter</h2>
   <p>Diese Seite kann ausgedruckt und direkt am Kassenplatz ausgelegt werden.</p>
   <ol>
     <li>App öffnen → mit Museums-E-Mail anmelden</li>
     <li>Standort wählen: Neustadt, Lambrecht oder Elmstein</li>
-    <li>Rolle wählen: Verkauf / Verkauf &amp; Karte / Kartenzahlgerät</li>
+    <li>Rolle wählen: Barverkauf / Verkauf &amp; Karte / Kartenzahlgerät</li>
     <li>Richtige Fahrt auswählen, Kasse benennen (z. B. „Schalter 1")</li>
     <li>Tickets auswählen, ggf. Gutscheine eingeben</li>
     <li>Bar: Betrag eingeben → Rückgeld ablesen. Karte: direkt abschließen.</li>
@@ -323,6 +435,7 @@
     <li>Am Ende des Tages: Kassenbestand stückeln, Ticketbestand (von-/bis-Nr.) im Verkaufsbericht
       eintragen</li>
     <li>„An Google Sheets senden", falls eingerichtet</li>
+    <li>Vollbesetzt-Alarm? → Gong mit <strong>OK</strong> beenden, keine weiteren Tickets für diese Fahrt</li>
   </ol>
   <div class="wichtig"><strong>Bei mehreren Kassen</strong>Alle Kassen am selben Standort teilen sich
     automatisch dasselbe Kassenbuch – nichts weiter einzustellen.</div>
