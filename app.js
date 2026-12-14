@@ -19,18 +19,18 @@ import {
 // Firebase-Konsole -> Projekteinstellungen -> "Meine Apps" -> Web-App
 // ---------------------------------------------------------
 const firebaseConfig = {
-  apiKey: "AIzaSyCpfHTMh8zx2hmcxjF-ayIjW0lFtJcBtSM",
-  authDomain: "kuckuck-fahrkarten.firebaseapp.com",
-  databaseURL: "https://kuckuck-fahrkarten-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "kuckuck-fahrkarten",
-  storageBucket: "kuckuck-fahrkarten.firebasestorage.app",
-  messagingSenderId: "732559401683",
-  appId: "1:732559401683:web:dbfb8ef56c85c73de46a26"
+  apiKey: "DEIN_API_KEY",
+  authDomain: "DEIN_PROJEKT.firebaseapp.com",
+  projectId: "DEIN_PROJEKT",
+  storageBucket: "DEIN_PROJEKT.appspot.com",
+  messagingSenderId: "DEINE_SENDER_ID",
+  appId: "DEINE_APP_ID"
 };
+
 // TODO: Web-App-URL des Google Apps Script (endet auf "/exec"), siehe
 // google-apps-script.gs für Code + Einrichtung. Leer lassen/Platzhalter
 // stehen lassen, um die Google-Sheets-Übertragung vorerst zu deaktivieren.
-const GOOGLE_SHEETS_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbxCcl_HOSmDsKFRPWv6T2H2KNoYQ3N0z8EE2hI58OzYCb5ipMTTXWgxGil8RyazrWCZ/exec";
+const GOOGLE_SHEETS_WEBHOOK_URL = "DEINE_APPS_SCRIPT_WEB_APP_URL";
 
 const firebaseApp = initializeApp(firebaseConfig);
 const db = getFirestore(firebaseApp);
@@ -2250,7 +2250,7 @@ platzBar.addEventListener("click", () => {
 
 
 // Sichtbare Versionsangabe unten auf der Seite (zeigt, ob wirklich die neue Datei geladen wurde)
-const APP_VERSION = "2026-12-14-v11";
+const APP_VERSION = "2026-12-14-v12";
 (function () {
   const v = document.createElement("div");
   v.textContent = "App-Version " + APP_VERSION;
@@ -2274,6 +2274,7 @@ const dpTage = el("dpTage");
 const DP_STANDARD_BEDARF = 2;
 const DP_GRUNDZUG_SITZE = 300; // Grundzug beim Anlegen einer Fahrt aus dem Dienstplan
 const dpKalender = el("dpKalender");
+const dpZeitenBox = el("dpZeiten");
 const DP_STATUS_TEXT = { kann: "kann", vielleicht: "vielleicht", kannnicht: "kann nicht" };
 let dpStandort = null;
 let dpUnsubs = [];
@@ -2285,6 +2286,30 @@ let dpFahrten = {};       // fahrtag -> [zug-Namen]
 let dpFahrtDocs = [];     // Fahrten aus der Fahrgastzählapp (mit id, zug, sitzplaetze)
 let dpMonat = null;       // 'YYYY-MM' des angezeigten Kalendermonats
 let dpAuswahl = null;     // ausgewählter Tag 'YYYY-MM-DD'
+let dpZeiten = {};        // Dienstzeiten: id (art_zug_standort) -> {von, bis}
+let dpZeitenArt = "regel"; // im Admin-Editor gewählte Fahrtart
+const DP_ARTEN = {
+  regel: { name: "Regelfahrtag", kurz: "R" },
+  wein: { name: "Weinzugfahrt", kurz: "W" },
+  nikolaus: { name: "Nikolausfahrt", kurz: "N" },
+  sonder: { name: "Sonderfahrt", kurz: "S" }
+};
+function dpTagArt(tag) {
+  const f = dpFahrtDocs.find((x) => x.fahrtag === tag && DP_ARTEN[x.fahrtart]);
+  return f ? f.fahrtart : "regel";
+}
+// Dienstzeit für einen Tag/Standort: frühester Beginn und spätestes Ende aller Züge des Tages
+function dpTagZeit(tag, standort) {
+  const art = dpTagArt(tag);
+  let von = "", bis = "";
+  dpFahrtDocs.filter((f) => f.fahrtag === tag).forEach((f) => {
+    const z = dpZeiten[`${art}_${f.zug}_${standort}`];
+    if (!z) return;
+    if (z.von && (!von || z.von < von)) von = z.von;
+    if (z.bis && (!bis || z.bis > bis)) bis = z.bis;
+  });
+  return { von, bis };
+}
 
 function dpWochentag(iso) {
   const [y, m, d] = iso.split("-").map(Number);
@@ -2320,6 +2345,12 @@ function starteDienstplan() {
 
   dpUnsubs.push(onSnapshot(query(collection(db, "verfuegbarkeit"), where("fahrtag", ">=", heute)), (snap) => {
     dpVerf = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    renderDienstplan();
+  }, () => {}));
+
+  dpUnsubs.push(onSnapshot(collection(db, "dienstzeiten"), (snap) => {
+    dpZeiten = {};
+    snap.docs.forEach((d) => { dpZeiten[d.id] = d.data(); });
     renderDienstplan();
   }, () => {}));
 
@@ -2403,12 +2434,13 @@ function renderDpKalender(heute, fahrtage) {
     }
     const ichDa = dpDienste.some((d) => d.fahrtag === tag && d.standort === dpStandort && d.uid === currentUid);
     const klassen = ["dp-kal-zelle"];
-    if (istFahrtag) klassen.push("dp-kal-fahrtag");
+    const art = dpTagArt(tag);
+    if (istFahrtag) klassen.push("dp-kal-fahrtag", "dp-art-" + art);
     if (vergangen) klassen.push("dp-kal-vorbei");
     if (tag === heute) klassen.push("dp-kal-heute");
     if (tag === dpAuswahl) klassen.push("dp-kal-gewaehlt");
     zellen += `<button type="button" class="${klassen.join(" ")}" data-dp-tag="${tag}">
-      <span class="dp-kal-nr">${t}${ichDa ? ' <span title="Du bist eingeplant">★</span>' : ""}</span>
+      <span class="dp-kal-nr">${t}${ichDa ? ' <span title="Du bist eingeplant">★</span>' : ""}${istFahrtag && fahrtage.has(tag) && dpFahrtDocs.some((x) => x.fahrtag === tag) ? ` <span class="dp-art-badge" title="${DP_ARTEN[art].name}">${DP_ARTEN[art].kurz}</span>` : ""}</span>
       ${zuege.length ? `<span class="dp-kal-zug">🚂 ${escapeHtml(zuege.join(", "))}</span>` : ""}
       ${chip}
     </button>`;
@@ -2422,7 +2454,7 @@ function renderDpKalender(heute, fahrtage) {
       ${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((w) => `<div class="dp-kal-wt">${w}</div>`).join("")}
       ${zellen}
     </div>
-    <p class="rg-hint">🚂 = Fahrt aus der Fahrgastzählapp · Zahl = eingeplant/Bedarf in ${STANDORT_LABEL[dpStandort]} · ★ = du bist eingeplant</p>`;
+    <p class="rg-hint">${Object.values(DP_ARTEN).map((a, i) => `<span class="dp-art-badge dp-leg-${Object.keys(DP_ARTEN)[i]}">${a.kurz}</span> ${a.name}`).join(" · ")}<br>🚂 = Fahrt aus der Fahrgastzählapp · Zahl = eingeplant/Bedarf in ${STANDORT_LABEL[dpStandort]} · ★ = du bist eingeplant</p>`;
 }
 
 function renderDpTag(tag, heute) {
@@ -2438,11 +2470,16 @@ function renderDpTag(tag, heute) {
   const fahrten = dpFahrtDocs.filter((f) => f.fahrtag === tag).sort((a, b) => (a.zug || "").localeCompare(b.zug || ""));
 
   const fahrtZeilen = fahrten.length ? fahrten.map((f) => `<li>
-      <span class="activity-desc">🚂 ${escapeHtml(DP_ZUG_NAME[f.zug] || f.zug || "Zug")} · ${f.sitzplaetze || 0} Sitzplätze</span>
+      <span class="activity-desc">🚂 ${escapeHtml(DP_ZUG_NAME[f.zug] || f.zug || "Zug")} · ${f.sitzplaetze || 0} Sitzplätze${(() => { const z = dpZeiten[`${dpTagArt(tag)}_${f.zug}_${dpStandort}`]; return z && (z.von || z.bis) ? ` · Dienst ${STANDORT_LABEL[dpStandort]}: ${escapeHtml(z.von || "?")}–${escapeHtml(z.bis || "?")}` : ""; })()}</span>
       ${istAdminUser && !vergangen ? `<button type="button" class="btn btn-ghost btn-small" data-dp="sitzplaetze" data-id="${f.id}">Sitzplätze ändern</button>` : ""}
     </li>`).join("") : '<li class="activity-empty">Für diesen Tag gibt es noch keine Fahrt in der Fahrgastzählapp.</li>';
 
+  const artAktuell = dpTagArt(tag);
   const fahrtAnlegen = istAdminUser && !vergangen ? `<div class="dp-admin">
+      <select id="dpArtWahl" aria-label="Fahrtart">
+        ${Object.entries(DP_ARTEN).map(([k, a]) => `<option value="${k}" ${k === artAktuell ? "selected" : ""}>${a.name}</option>`).join("")}
+      </select>
+      ${fahrten.length ? `<button type="button" class="btn btn-ghost btn-small" data-dp="art-setzen" data-tag="${tag}">Art übernehmen</button>` : ""}
       <select id="dpZugWahl" aria-label="Zug">
         ${Object.entries(DP_ZUG_NAME).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}
       </select>
@@ -2485,7 +2522,7 @@ function renderDpTag(tag, heute) {
 
   return `<div class="panel dp-tag">
     <div class="panel-head">
-      <h2>${dpWochentag(tag)}, ${formatDateDE(tag)}</h2>
+      <h2>${dpWochentag(tag)}, ${formatDateDE(tag)}${fahrten.length ? ` <span class="dp-art-badge dp-leg-${artAktuell}">${DP_ARTEN[artAktuell].kurz}</span> <small>${DP_ARTEN[artAktuell].name}</small>` : ""}</h2>
       <span class="dp-chip ${chipCls}">${ist}/${bedarf} besetzt · ${STANDORT_LABEL[dpStandort]}</span>
     </div>
     <ul class="dp-liste">${fahrtZeilen}</ul>
@@ -2500,6 +2537,29 @@ function renderDpTag(tag, heute) {
     </div>
   </div>`;
 }
+
+function renderDpZeiten() {
+  const box = dpZeitenBox;
+  box.classList.toggle("hidden", !istAdminUser);
+  if (!istAdminUser) return;
+  if (box.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return; // Eingabe nicht überschreiben
+  box.innerHTML = `<details class="panel"><summary><strong>Dienstzeiten festlegen</strong> (${STANDORT_LABEL[dpStandort]})</summary>
+    <p class="rg-hint">Je Fahrtart und Zug. Beim Einplanen (auch automatisch bei „Kann") werden diese Zeiten übernommen.</p>
+    <div class="dp-admin"><select id="dpZeitenArtWahl" aria-label="Fahrtart">
+      ${Object.entries(DP_ARTEN).map(([k, a]) => `<option value="${k}" ${k === dpZeitenArt ? "selected" : ""}>${a.name}</option>`).join("")}
+    </select></div>
+    <ul class="dp-liste">${Object.entries(DP_ZUG_NAME).map(([zug, name]) => {
+      const z = dpZeiten[`${dpZeitenArt}_${zug}_${dpStandort}`] || {};
+      return `<li><span class="activity-desc">${name}</span>
+        <input type="time" data-zv="${zug}" value="${escapeHtml(z.von || "")}" title="von"> –
+        <input type="time" data-zb="${zug}" value="${escapeHtml(z.bis || "")}" title="bis"></li>`;
+    }).join("")}</ul>
+    <button type="button" class="btn btn-brass btn-small" data-dp="zeiten-speichern">Speichern</button>
+  </details>`;
+}
+dpZeitenBox.addEventListener("change", (e) => {
+  if (e.target.id === "dpZeitenArtWahl") { dpZeitenArt = e.target.value; document.activeElement.blur(); renderDpZeiten(); }
+});
 
 function renderDienstplan() {
   if (!dpStandort) return;
@@ -2530,6 +2590,7 @@ function renderDienstplan() {
     if (naechster) { dpAuswahl = naechster; dpMonat = naechster.slice(0, 7); }
   }
   renderDpKalender(heute, fahrtage);
+  renderDpZeiten();
   dpTage.innerHTML = dpAuswahl ? renderDpTag(dpAuswahl, heute)
     : '<div class="panel"><p class="activity-empty">Tippe im Kalender auf einen Tag.' + (istAdminUser ? " Admins können dort eine Fahrt anlegen." : "") + "</p></div>";
 
@@ -2575,7 +2636,7 @@ el("tab-dienstplan").addEventListener("click", async (e) => {
       if (btn.dataset.status === "kann") {
         const schonDa = dpDienste.some((d) => d.fahrtag === tag && d.standort === dpStandort && d.uid === currentUid);
         if (!schonDa) {
-          await setDoc(doc(db, "dienste", autoId), { fahrtag: tag, standort: dpStandort, uid: currentUid, name, von: "", bis: "", vertretungGesucht: false, auto: true, erstelltVon: currentUid, erstellt: serverTimestamp() });
+          await setDoc(doc(db, "dienste", autoId), { fahrtag: tag, standort: dpStandort, uid: currentUid, name, von: dpTagZeit(tag, dpStandort).von, bis: dpTagZeit(tag, dpStandort).bis, vertretungGesucht: false, auto: true, erstelltVon: currentUid, erstellt: serverTimestamp() });
           showToast("Du bist eingeplant.");
         }
       } else {
@@ -2588,11 +2649,32 @@ el("tab-dienstplan").addEventListener("click", async (e) => {
       await setDoc(fahrtRef2, {
         fahrtag: tag, zug, sitzplaetze: DP_GRUNDZUG_SITZE,
         einzelperson: 0, familien: 0, gruppen: 0, wagen: [],
+        fahrtart: el("dpArtWahl").value,
         erstellt: serverTimestamp(), aktualisiert: serverTimestamp()
       });
+      // alle Fahrten eines Tages haben dieselbe Art
+      for (const f of dpFahrtDocs.filter((x) => x.fahrtag === tag && x.fahrtart !== el("dpArtWahl").value)) {
+        await updateDoc(doc(db, "fahrten", f.id), { fahrtart: el("dpArtWahl").value });
+      }
       const planId = `${tag}_${dpStandort}`;
       if (!dpPlaene[planId]) await setDoc(doc(db, "dienstplan", planId), { fahrtag: tag, standort: dpStandort, bedarf: DP_STANDARD_BEDARF }, { merge: true });
       showToast(`Fahrt angelegt (Grundzug, ${DP_GRUNDZUG_SITZE} Sitzplätze).`);
+    } else if (aktion === "art-setzen" && istAdminUser) {
+      const art = el("dpArtWahl").value;
+      for (const f of dpFahrtDocs.filter((x) => x.fahrtag === tag)) {
+        await updateDoc(doc(db, "fahrten", f.id), { fahrtart: art, aktualisiert: serverTimestamp() });
+      }
+      showToast("Fahrtart: " + DP_ARTEN[art].name);
+    } else if (aktion === "zeiten-speichern" && istAdminUser) {
+      const art = dpZeitenArt;
+      for (const zug of Object.keys(DP_ZUG_NAME)) {
+        const v = el("dpZeiten").querySelector(`input[data-zv="${zug}"]`).value;
+        const b = el("dpZeiten").querySelector(`input[data-zb="${zug}"]`).value;
+        const zid = `${art}_${zug}_${dpStandort}`;
+        if (!v && !b) { if (dpZeiten[zid]) await deleteDoc(doc(db, "dienstzeiten", zid)); continue; }
+        await setDoc(doc(db, "dienstzeiten", zid), { fahrtart: art, zug, standort: dpStandort, von: v, bis: b });
+      }
+      showToast("Dienstzeiten gespeichert.");
     } else if (aktion === "sitzplaetze" && istAdminUser) {
       const f = dpFahrtDocs.find((x) => x.id === btn.dataset.id);
       if (!f) return;
@@ -2621,8 +2703,8 @@ el("tab-dienstplan").addEventListener("click", async (e) => {
       const sel = el("tab-dienstplan").querySelector(`select[data-dp-person="${planId}"]`);
       const person = dpMitarbeiter.find((m) => m.uid === (sel && sel.value));
       if (!person) { showToast("Bitte eine Person wählen."); return; }
-      const von = el("tab-dienstplan").querySelector(`input[data-dp-von="${planId}"]`).value;
-      const bis = el("tab-dienstplan").querySelector(`input[data-dp-bis="${planId}"]`).value;
+      const von = el("tab-dienstplan").querySelector(`input[data-dp-von="${planId}"]`).value || dpTagZeit(tag, dpStandort).von;
+      const bis = el("tab-dienstplan").querySelector(`input[data-dp-bis="${planId}"]`).value || dpTagZeit(tag, dpStandort).bis;
       await addDoc(collection(db, "dienste"), {
         fahrtag: tag, standort: dpStandort, uid: person.uid, name: person.name,
         von: von || "", bis: bis || "", vertretungGesucht: false, erstelltVon: currentUid, erstellt: serverTimestamp()

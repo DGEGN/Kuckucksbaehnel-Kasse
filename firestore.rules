@@ -406,6 +406,11 @@ service cloud.firestore {
         && (istAdmin() || (istBearbeiter() && resource.data.uid == request.auth.uid && resource.data.get('auto', false) == true));
     }
 
+    match /dienstzeiten/{zId} {
+      allow read: if istBearbeiter();
+      allow write: if istAdmin();
+    }
+
     match /verfuegbarkeit/{vId} {
       allow read: if istBearbeiter();
       allow create, update: if istBearbeiter()

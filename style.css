@@ -700,3 +700,14 @@ body.dp-only #viewToggle { display: none; }
 .dp-kal-heute { box-shadow: inset 0 0 0 2px #c98a00; }
 .dp-kal-gewaehlt { outline: 3px solid #1f3d2b; outline-offset: -1px; }
 @media (max-width: 520px) { .dp-kal-zelle { min-height: 52px; padding: 3px; } .dp-kal-zug { display: none; } }
+
+/* ---- Fahrtarten ---- */
+.dp-art-badge { display: inline-block; min-width: 1.2em; padding: 0 4px; border-radius: 4px; font-size: .68rem; font-weight: 800; line-height: 1.3; text-align: center; color: #fff; background: #3b7d52; vertical-align: middle; }
+.dp-kal-fahrtag.dp-art-regel { border-color: #3b7d52; background: #f2f8f4; }
+.dp-kal-fahrtag.dp-art-wein { border-color: #7b2d8e; background: #f6eef9; }
+.dp-kal-fahrtag.dp-art-nikolaus { border-color: #b3261e; background: #fbeceb; }
+.dp-kal-fahrtag.dp-art-sonder { border-color: #d97706; background: #fff3df; }
+.dp-art-wein .dp-art-badge, .dp-leg-wein { background: #7b2d8e; }
+.dp-art-nikolaus .dp-art-badge, .dp-leg-nikolaus { background: #b3261e; }
+.dp-art-sonder .dp-art-badge, .dp-leg-sonder { background: #d97706; }
+.dp-leg-regel { background: #3b7d52; }
