@@ -19,20 +19,18 @@ import {
 // Firebase-Konsole -> Projekteinstellungen -> "Meine Apps" -> Web-App
 // ---------------------------------------------------------
 const firebaseConfig = {
-  apiKey: "AIzaSyCpfHTMh8zx2hmcxjF-ayIjW0lFtJcBtSM",
-  authDomain: "kuckuck-fahrkarten.firebaseapp.com",
-  databaseURL: "https://kuckuck-fahrkarten-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "kuckuck-fahrkarten",
-  storageBucket: "kuckuck-fahrkarten.firebasestorage.app",
-  messagingSenderId: "732559401683",
-  appId: "1:732559401683:web:dbfb8ef56c85c73de46a26"
+  apiKey: "DEIN_API_KEY",
+  authDomain: "DEIN_PROJEKT.firebaseapp.com",
+  projectId: "DEIN_PROJEKT",
+  storageBucket: "DEIN_PROJEKT.appspot.com",
+  messagingSenderId: "DEINE_SENDER_ID",
+  appId: "DEINE_APP_ID"
 };
 
 // TODO: Web-App-URL des Google Apps Script (endet auf "/exec"), siehe
 // google-apps-script.gs für Code + Einrichtung. Leer lassen/Platzhalter
 // stehen lassen, um die Google-Sheets-Übertragung vorerst zu deaktivieren.
-const GOOGLE_SHEETS_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbxCcl_HOSmDsKFRPWv6T2H2KNoYQ3N0z8EE2hI58OzYCb5ipMTTXWgxGil8RyazrWCZ/exec";
-
+const GOOGLE_SHEETS_WEBHOOK_URL = "DEINE_APPS_SCRIPT_WEB_APP_URL";
 
 const firebaseApp = initializeApp(firebaseConfig);
 const db = getFirestore(firebaseApp);
@@ -2252,7 +2250,7 @@ platzBar.addEventListener("click", () => {
 
 
 // Sichtbare Versionsangabe unten auf der Seite (zeigt, ob wirklich die neue Datei geladen wurde)
-const APP_VERSION = "2026-12-14-v10";
+const APP_VERSION = "2026-12-14-v11";
 (function () {
   const v = document.createElement("div");
   v.textContent = "App-Version " + APP_VERSION;
@@ -2564,10 +2562,25 @@ el("tab-dienstplan").addEventListener("click", async (e) => {
       const name = dpMeinName();
       if (!name) { showToast("Bitte zuerst oben deinen Namen speichern."); return; }
       const id = `${tag}_${dpStandort}_${currentUid}`;
-      if (aktion === "verf-weg") { await deleteDoc(doc(db, "verfuegbarkeit", id)); return; }
+      const autoId = `auto_${id}`;
+      const autoWeg = async () => {
+        const a = dpDienste.find((d) => d.id === autoId && d.auto === true && d.uid === currentUid);
+        if (a) await deleteDoc(doc(db, "dienste", autoId));
+      };
+      if (aktion === "verf-weg") { await deleteDoc(doc(db, "verfuegbarkeit", id)); await autoWeg(); return; }
       let notiz = "";
       if (btn.dataset.status !== "kann") notiz = (prompt("Optionaler Hinweis (z. B. ab 12 Uhr möglich) – leer lassen für keinen:") || "").trim().slice(0, 100);
       await setDoc(doc(db, "verfuegbarkeit", id), { fahrtag: tag, standort: dpStandort, uid: currentUid, name, status: btn.dataset.status, notiz, aktualisiert: serverTimestamp() });
+      // „Kann" = wird automatisch eingeplant; jede andere Antwort nimmt die automatische Einplanung zurück
+      if (btn.dataset.status === "kann") {
+        const schonDa = dpDienste.some((d) => d.fahrtag === tag && d.standort === dpStandort && d.uid === currentUid);
+        if (!schonDa) {
+          await setDoc(doc(db, "dienste", autoId), { fahrtag: tag, standort: dpStandort, uid: currentUid, name, von: "", bis: "", vertretungGesucht: false, auto: true, erstelltVon: currentUid, erstellt: serverTimestamp() });
+          showToast("Du bist eingeplant.");
+        }
+      } else {
+        await autoWeg();
+      }
     } else if (aktion === "fahrt-anlegen" && istAdminUser) {
       const zug = el("dpZugWahl").value;
       const fahrtRef2 = doc(db, "fahrten", `${tag}_${zug}`);

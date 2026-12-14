@@ -376,9 +376,16 @@ service cloud.firestore {
     match /dienste/{dienstId} {
       allow read: if istBearbeiter();
 
-      allow create: if istAdmin()
-        && !istKassenDatumArchiviert(request.resource.data.fahrtag)
-        && request.resource.data.keys().hasAll(['fahrtag', 'standort', 'uid', 'name']);
+      allow create: if !istKassenDatumArchiviert(request.resource.data.fahrtag)
+        && request.resource.data.keys().hasAll(['fahrtag', 'standort', 'uid', 'name'])
+        && (
+          istAdmin()
+          // Wer sich als "kann" meldet, wird automatisch (nur für sich selbst) eingeplant
+          || (istBearbeiter()
+              && request.resource.data.uid == request.auth.uid
+              && request.resource.data.get('auto', false) == true
+              && dienstId == 'auto_' + request.resource.data.fahrtag + '_' + request.resource.data.standort + '_' + request.auth.uid)
+        );
 
       // Admins dürfen alles ändern. Die eingeplante Person darf nur
       // "Vertretung gesucht" setzen/zurücknehmen. Eine andere Person darf einen
@@ -395,7 +402,8 @@ service cloud.firestore {
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid', 'name', 'vertretungGesucht', 'uebernommenVon']))
         );
 
-      allow delete: if istAdmin() && !istKassenDatumArchiviert(resource.data.fahrtag);
+      allow delete: if !istKassenDatumArchiviert(resource.data.fahrtag)
+        && (istAdmin() || (istBearbeiter() && resource.data.uid == request.auth.uid && resource.data.get('auto', false) == true));
     }
 
     match /verfuegbarkeit/{vId} {
