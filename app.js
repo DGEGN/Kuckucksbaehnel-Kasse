@@ -19,20 +19,18 @@ import {
 // Firebase-Konsole -> Projekteinstellungen -> "Meine Apps" -> Web-App
 // ---------------------------------------------------------
 const firebaseConfig = {
-  apiKey: "AIzaSyCpfHTMh8zx2hmcxjF-ayIjW0lFtJcBtSM",
-  authDomain: "kuckuck-fahrkarten.firebaseapp.com",
-  databaseURL: "https://kuckuck-fahrkarten-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "kuckuck-fahrkarten",
-  storageBucket: "kuckuck-fahrkarten.firebasestorage.app",
-  messagingSenderId: "732559401683",
-  appId: "1:732559401683:web:dbfb8ef56c85c73de46a26"
+  apiKey: "DEIN_API_KEY",
+  authDomain: "DEIN_PROJEKT.firebaseapp.com",
+  projectId: "DEIN_PROJEKT",
+  storageBucket: "DEIN_PROJEKT.appspot.com",
+  messagingSenderId: "DEINE_SENDER_ID",
+  appId: "DEINE_APP_ID"
 };
 
 // TODO: Web-App-URL des Google Apps Script (endet auf "/exec"), siehe
 // google-apps-script.gs für Code + Einrichtung. Leer lassen/Platzhalter
 // stehen lassen, um die Google-Sheets-Übertragung vorerst zu deaktivieren.
-const GOOGLE_SHEETS_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbxCcl_HOSmDsKFRPWv6T2H2KNoYQ3N0z8EE2hI58OzYCb5ipMTTXWgxGil8RyazrWCZ/exec";
-
+const GOOGLE_SHEETS_WEBHOOK_URL = "DEINE_APPS_SCRIPT_WEB_APP_URL";
 
 const firebaseApp = initializeApp(firebaseConfig);
 const db = getFirestore(firebaseApp);
@@ -2252,7 +2250,7 @@ platzBar.addEventListener("click", () => {
 
 
 // Sichtbare Versionsangabe unten auf der Seite (zeigt, ob wirklich die neue Datei geladen wurde)
-const APP_VERSION = "2026-12-14-v12";
+const APP_VERSION = "2026-12-14-v13";
 (function () {
   const v = document.createElement("div");
   v.textContent = "App-Version " + APP_VERSION;
@@ -2474,6 +2472,7 @@ function renderDpTag(tag, heute) {
   const fahrtZeilen = fahrten.length ? fahrten.map((f) => `<li>
       <span class="activity-desc">🚂 ${escapeHtml(DP_ZUG_NAME[f.zug] || f.zug || "Zug")} · ${f.sitzplaetze || 0} Sitzplätze${(() => { const z = dpZeiten[`${dpTagArt(tag)}_${f.zug}_${dpStandort}`]; return z && (z.von || z.bis) ? ` · Dienst ${STANDORT_LABEL[dpStandort]}: ${escapeHtml(z.von || "?")}–${escapeHtml(z.bis || "?")}` : ""; })()}</span>
       ${istAdminUser && !vergangen ? `<button type="button" class="btn btn-ghost btn-small" data-dp="sitzplaetze" data-id="${f.id}">Sitzplätze ändern</button>` : ""}
+      ${istAdminUser && !vergangen ? `<button type="button" class="activity-storno-btn" data-dp="fahrt-loeschen" data-id="${f.id}">Fahrt löschen</button>` : ""}
     </li>`).join("") : '<li class="activity-empty">Für diesen Tag gibt es noch keine Fahrt in der Fahrgastzählapp.</li>';
 
   const artAktuell = dpTagArt(tag);
@@ -2661,6 +2660,16 @@ el("tab-dienstplan").addEventListener("click", async (e) => {
       const planId = `${tag}_${dpStandort}`;
       if (!dpPlaene[planId]) await setDoc(doc(db, "dienstplan", planId), { fahrtag: tag, standort: dpStandort, bedarf: DP_STANDARD_BEDARF }, { merge: true });
       showToast(`Fahrt angelegt (Grundzug, ${DP_GRUNDZUG_SITZE} Sitzplätze).`);
+    } else if (aktion === "fahrt-loeschen" && istAdminUser) {
+      const f = dpFahrtDocs.find((x) => x.id === btn.dataset.id);
+      if (!f) return;
+      const gezaehlt = (f.einzelperson || 0) + (f.familien || 0) + (f.gruppen || 0);
+      const text = `Fahrt ${DP_ZUG_NAME[f.zug] || f.zug} am ${formatDateDE(f.fahrtag)} wirklich löschen?`
+        + (gezaehlt > 0 ? `\n\nACHTUNG: In der Fahrgastzählapp sind für diese Fahrt schon Fahrgäste gezählt. Diese Zählung geht verloren.` : "")
+        + "\n\nDas kann nicht rückgängig gemacht werden.";
+      if (!confirm(text)) return;
+      await deleteDoc(doc(db, "fahrten", f.id));
+      showToast("Fahrt gelöscht.");
     } else if (aktion === "art-setzen" && istAdminUser) {
       const art = el("dpArtWahl").value;
       for (const f of dpFahrtDocs.filter((x) => x.fahrtag === tag)) {
