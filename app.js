@@ -19,21 +19,18 @@ import {
 // Firebase-Konsole -> Projekteinstellungen -> "Meine Apps" -> Web-App
 // ---------------------------------------------------------
 const firebaseConfig = {
-  apiKey: "AIzaSyCpfHTMh8zx2hmcxjF-ayIjW0lFtJcBtSM",
-  authDomain: "kuckuck-fahrkarten.firebaseapp.com",
-  databaseURL: "https://kuckuck-fahrkarten-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "kuckuck-fahrkarten",
-  storageBucket: "kuckuck-fahrkarten.firebasestorage.app",
-  messagingSenderId: "732559401683",
-  appId: "1:732559401683:web:dbfb8ef56c85c73de46a26"
+  apiKey: "DEIN_API_KEY",
+  authDomain: "DEIN_PROJEKT.firebaseapp.com",
+  projectId: "DEIN_PROJEKT",
+  storageBucket: "DEIN_PROJEKT.appspot.com",
+  messagingSenderId: "DEINE_SENDER_ID",
+  appId: "DEINE_APP_ID"
 };
 
 // TODO: Web-App-URL des Google Apps Script (endet auf "/exec"), siehe
 // google-apps-script.gs für Code + Einrichtung. Leer lassen/Platzhalter
 // stehen lassen, um die Google-Sheets-Übertragung vorerst zu deaktivieren.
-const GOOGLE_SHEETS_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbxCcl_HOSmDsKFRPWv6T2H2KNoYQ3N0z8EE2hI58OzYCb5ipMTTXWgxGil8RyazrWCZ/exec";
-
-
+const GOOGLE_SHEETS_WEBHOOK_URL = "DEINE_APPS_SCRIPT_WEB_APP_URL";
 
 const firebaseApp = initializeApp(firebaseConfig);
 const db = getFirestore(firebaseApp);
@@ -471,13 +468,18 @@ async function loadFahrtenListe() {
   fahrtListEl.innerHTML = '<li class="activity-empty">Lade Fahrten…</li>';
   try {
     await authReady;
-    // wie in der Fahrgastzählapp: Fahrten von vorgestern bis übermorgen (±2 Tage)
+    // immer: der letzte Fahrtag (vor heute), heute und der nächste Fahrtag (nach heute)
     const heute = berlinHeute();
-    const q = query(collection(db, "fahrten"),
-      where("fahrtag", ">=", tagVersetzt(heute, -2)), where("fahrtag", "<=", tagVersetzt(heute, 2)),
-      orderBy("fahrtag", "asc"));
-    const snap = await getDocs(q);
-    fahrtenListe = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+    const [vorher, nachher, jetzt] = await Promise.all([
+      getDocs(query(collection(db, "fahrten"), where("fahrtag", "<", heute), orderBy("fahrtag", "desc"), limit(12))),
+      getDocs(query(collection(db, "fahrten"), where("fahrtag", ">", heute), orderBy("fahrtag", "asc"), limit(12))),
+      getDocs(query(collection(db, "fahrten"), where("fahrtag", "==", heute)))
+    ]);
+    const nurErsterTag = (snap) => {
+      const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      return docs.filter((f) => f.fahrtag === docs[0].fahrtag);
+    };
+    fahrtenListe = [...nurErsterTag(vorher), ...jetzt.docs.map((d) => ({ id: d.id, ...d.data() })), ...nurErsterTag(nachher)]
       .sort((a, b) => a.fahrtag.localeCompare(b.fahrtag) || (a.zug || "").localeCompare(b.zug || ""));
     if (!selectedFahrtId) {
       const heutige = fahrtenListe.filter((f) => f.fahrtag === heute);
@@ -495,12 +497,11 @@ function renderFahrtList() {
   if (manuellerModus) { fahrtListField.classList.add("hidden"); return; }
   fahrtListField.classList.remove("hidden");
   if (!fahrtenListe.length) {
-    fahrtListEl.innerHTML = `<li class="activity-empty">Keine Fahrt von vorgestern bis übermorgen in der Fahrgastzählapp. Weitere Tage über „Fahrtag stattdessen manuell eingeben".</li>`;
+    fahrtListEl.innerHTML = `<li class="activity-empty">Noch keine Fahrt in der Fahrgastzählapp angelegt. Andere Tage über „Fahrtag stattdessen manuell eingeben".</li>`;
     return;
   }
   const heute = berlinHeute();
-  const tagLabel = (t) => t === heute ? "Heute" : t === tagVersetzt(heute, -1) ? "Gestern" : t === tagVersetzt(heute, -2) ? "Vorgestern"
-    : t === tagVersetzt(heute, 1) ? "Morgen" : t === tagVersetzt(heute, 2) ? "Übermorgen" : "";
+  const tagLabel = (t) => t === heute ? "Heute" : t < heute ? "Letzte Fahrt" : "Nächste Fahrt";
   fahrtListEl.innerHTML = fahrtenListe.map((f) => {
     const anzahl = (f.einzelperson || 0) + (f.familien || 0) + (f.gruppen || 0);
     const zug = f.zug ? (DP_ZUG_NAME[f.zug] || f.zug) : "";
@@ -2273,7 +2274,7 @@ platzBar.addEventListener("click", () => {
 
 
 // Sichtbare Versionsangabe unten auf der Seite (zeigt, ob wirklich die neue Datei geladen wurde)
-const APP_VERSION = "2026-12-14-v14";
+const APP_VERSION = "2026-12-14-v15";
 (function () {
   const v = document.createElement("div");
   v.textContent = "App-Version " + APP_VERSION;
