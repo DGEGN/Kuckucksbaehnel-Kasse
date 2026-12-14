@@ -57,6 +57,16 @@
     <h1>Kassenapp</h1>
     <p class="setup-sub">Kuckucks-Bähnel</p>
 
+    <div class="field setup-name-card">
+      <label for="setupName">Dein Name <span class="opt">(für Dienstplan und Kasse)</span></label>
+      <div class="kb-anfangsbestand-row">
+        <input type="text" id="setupName" maxlength="60" placeholder="Vor- und Nachname" autocomplete="name">
+        <button type="button" class="btn btn-ghost btn-small" id="setupNameSpeichern">Speichern</button>
+      </div>
+      <button type="button" class="btn btn-ghost btn-block" id="dienstplanOeffnenBtn">📅 Dienstplan öffnen</button>
+      <p class="rg-hint">Der Name gehört zu deinem Konto. Im Dienstplan wirst du damit eingeplant.</p>
+    </div>
+
     <div class="field">
       <label>Standort</label>
       <div class="toggle-group toggle-group-3" id="standortGroup">
@@ -495,6 +505,7 @@
           <button type="button" class="toggle-btn" data-standort="elmstein">Elmstein</button>
         </div>
         <div id="dpWarnung" class="dp-warnung hidden"></div>
+        <div id="dpKalender" class="dp-kal"></div>
       </div>
 
       <div class="panel">
@@ -509,13 +520,6 @@
 
       <div id="dpTage"></div>
 
-      <div class="panel hidden" id="dpAdminPanel">
-        <div class="panel-head"><h2>Fahrtag hinzufügen</h2><span class="panel-sub">nur Admins – für Tage ohne Fahrt in der Fahrgastzählapp</span></div>
-        <div class="kb-anfangsbestand-row">
-          <input type="date" id="dpNeuerTag">
-          <button class="btn btn-brass btn-small" id="dpTagHinzufuegen">Tag anlegen</button>
-        </div>
-      </div>
     </section>
 
     <!-- ================= TAB: PREISE ================= -->

@@ -19,21 +19,18 @@ import {
 // Firebase-Konsole -> Projekteinstellungen -> "Meine Apps" -> Web-App
 // ---------------------------------------------------------
 const firebaseConfig = {
-  apiKey: "AIzaSyCpfHTMh8zx2hmcxjF-ayIjW0lFtJcBtSM",
-  authDomain: "kuckuck-fahrkarten.firebaseapp.com",
-  databaseURL: "https://kuckuck-fahrkarten-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "kuckuck-fahrkarten",
-  storageBucket: "kuckuck-fahrkarten.firebasestorage.app",
-  messagingSenderId: "732559401683",
-  appId: "1:732559401683:web:dbfb8ef56c85c73de46a26"
+  apiKey: "DEIN_API_KEY",
+  authDomain: "DEIN_PROJEKT.firebaseapp.com",
+  projectId: "DEIN_PROJEKT",
+  storageBucket: "DEIN_PROJEKT.appspot.com",
+  messagingSenderId: "DEINE_SENDER_ID",
+  appId: "DEINE_APP_ID"
 };
 
 // TODO: Web-App-URL des Google Apps Script (endet auf "/exec"), siehe
 // google-apps-script.gs für Code + Einrichtung. Leer lassen/Platzhalter
 // stehen lassen, um die Google-Sheets-Übertragung vorerst zu deaktivieren.
-const GOOGLE_SHEETS_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbxCcl_HOSmDsKFRPWv6T2H2KNoYQ3N0z8EE2hI58OzYCb5ipMTTXWgxGil8RyazrWCZ/exec";
-
-
+const GOOGLE_SHEETS_WEBHOOK_URL = "DEINE_APPS_SCRIPT_WEB_APP_URL";
 
 const firebaseApp = initializeApp(firebaseConfig);
 const db = getFirestore(firebaseApp);
@@ -420,6 +417,7 @@ warteFreigabeAbmelden.addEventListener("click", logout);
 // SETUP SCREEN
 // ===========================================================
 function initSetupScreen() {
+  ladeSetupName();
   if (setupInitialized) { loadFahrtenListe(); updateStartButtonState(); return; }
   setupInitialized = true;
   fahrtagInput.value = todayISO();
@@ -553,6 +551,8 @@ async function startSession() {
 // APP SCREEN
 // ===========================================================
 function enterApp() {
+  document.body.classList.remove("dp-only");
+  changeSessionBtn.textContent = "Kasse wechseln";
   setupScreen.classList.add("hidden");
   appScreen.classList.remove("hidden");
 
@@ -606,6 +606,8 @@ function applyRolleZuUI() {
 }
 
 function leaveApp() {
+  document.body.classList.remove("dp-only");
+  changeSessionBtn.textContent = "Kasse wechseln";
   stoppeDienstplan();
   stoppeSicherheitsFunktionen();
   [unsubKassenbuch, unsubBuchungen, unsubFahrt, unsubBericht, unsubPreise, unsubVerkaeufe, unsubGutscheine].forEach((u) => u && u());
@@ -2225,7 +2227,7 @@ platzBar.addEventListener("click", () => {
 
 
 // Sichtbare Versionsangabe unten auf der Seite (zeigt, ob wirklich die neue Datei geladen wurde)
-const APP_VERSION = "2026-12-14-v6";
+const APP_VERSION = "2026-12-14-v8";
 (function () {
   const v = document.createElement("div");
   v.textContent = "App-Version " + APP_VERSION;
@@ -2245,11 +2247,10 @@ const dpWarnung = el("dpWarnung");
 const dpMeine = el("dpMeine");
 const dpVertretung = el("dpVertretung");
 const dpTage = el("dpTage");
-const dpAdminPanel = el("dpAdminPanel");
-const dpNeuerTag = el("dpNeuerTag");
-const dpTagHinzufuegen = el("dpTagHinzufuegen");
 
 const DP_STANDARD_BEDARF = 2;
+const DP_GRUNDZUG_SITZE = 300; // Grundzug beim Anlegen einer Fahrt aus dem Dienstplan
+const dpKalender = el("dpKalender");
 const DP_STATUS_TEXT = { kann: "kann", vielleicht: "vielleicht", kannnicht: "kann nicht" };
 let dpStandort = null;
 let dpUnsubs = [];
@@ -2258,7 +2259,9 @@ let dpPlaene = {};        // docId -> {fahrtag, standort, bedarf, notiz}
 let dpDienste = [];       // {id, fahrtag, standort, uid, name, von, bis, vertretungGesucht}
 let dpVerf = [];          // {id, fahrtag, standort, uid, name, status, notiz}
 let dpFahrten = {};       // fahrtag -> [zug-Namen]
-let dpOffeneStandorte = {};
+let dpFahrtDocs = [];     // Fahrten aus der Fahrgastzählapp (mit id, zug, sitzplaetze)
+let dpMonat = null;       // 'YYYY-MM' des angezeigten Kalendermonats
+let dpAuswahl = null;     // ausgewählter Tag 'YYYY-MM-DD'
 
 function dpWochentag(iso) {
   const [y, m, d] = iso.split("-").map(Number);
@@ -2268,10 +2271,10 @@ const DP_ZUG_NAME = { d3: "D3", d4: "D4", d5: "D5", d6: "D6", sonderzug: "Sonder
 
 function starteDienstplan() {
   stoppeDienstplan();
-  dpStandort = session.standort;
-  dpAdminPanel.classList.toggle("hidden", !istAdminUser);
+  dpStandort = (session && session.standort) || dpStandort || "neustadt";
   dpStandortGroup.querySelectorAll(".toggle-btn").forEach((b) => b.classList.toggle("active", b.dataset.standort === dpStandort));
-  const heute = berlinHeute();
+  const heute = berlinHeute().slice(0, 7) + "-01"; // ab Monatsanfang, damit der laufende Monat komplett sichtbar ist
+  if (!dpMonat) dpMonat = berlinHeute().slice(0, 7);
 
   dpUnsubs.push(onSnapshot(collection(db, "mitarbeiter"), (snap) => {
     dpMitarbeiter = snap.docs.map((d) => ({ uid: d.id, name: d.data().name || "" })).filter((m) => m.name)
@@ -2300,9 +2303,11 @@ function starteDienstplan() {
   // Fahrtage aus der Fahrgastzählapp (nur zur Anzeige der Züge und als Tagesvorschlag)
   dpUnsubs.push(onSnapshot(query(collection(db, "fahrten"), where("fahrtag", ">=", heute)), (snap) => {
     dpFahrten = {};
+    dpFahrtDocs = [];
     snap.docs.forEach((d) => {
       const x = d.data();
       if (!x.fahrtag) return;
+      dpFahrtDocs.push({ id: d.id, ...x });
       (dpFahrten[x.fahrtag] = dpFahrten[x.fahrtag] || []).push(DP_ZUG_NAME[x.zug] || x.zug || "Zug");
     });
     renderDienstplan();
@@ -2331,15 +2336,6 @@ dpNameSpeichern.addEventListener("click", async () => {
   } catch (err) { showToast("Fehler: " + err.message); }
 });
 
-dpTagHinzufuegen.addEventListener("click", async () => {
-  const tag = dpNeuerTag.value;
-  if (!tag) { showToast("Bitte ein Datum wählen."); return; }
-  try {
-    await setDoc(doc(db, "dienstplan", `${tag}_${dpStandort}`), { fahrtag: tag, standort: dpStandort, bedarf: DP_STANDARD_BEDARF }, { merge: true });
-    dpNeuerTag.value = "";
-  } catch (err) { showToast("Fehler: " + err.message); }
-});
-
 function dpMeinName() {
   const ich = dpMitarbeiter.find((m) => m.uid === currentUid);
   return (ich && ich.name) || dpName.value.trim();
@@ -2354,94 +2350,167 @@ function dpTageFuerStandort(standort) {
   return Array.from(tage).sort();
 }
 
+function dpTagStatus(tag) {
+  const plan = dpPlaene[`${tag}_${dpStandort}`] || {};
+  const bedarf = Number.isInteger(plan.bedarf) ? plan.bedarf : DP_STANDARD_BEDARF;
+  const ist = dpDienste.filter((d) => d.fahrtag === tag && d.standort === dpStandort).length;
+  return { bedarf, ist };
+}
+
+const DP_MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+
+function renderDpKalender(heute, fahrtage) {
+  const [jahr, monat] = dpMonat.split("-").map(Number);
+  const erster = new Date(Date.UTC(jahr, monat - 1, 1));
+  const tageImMonat = new Date(Date.UTC(jahr, monat, 0)).getUTCDate();
+  const versatz = (erster.getUTCDay() + 6) % 7; // Montag = 0
+  const aktuellerMonat = heute.slice(0, 7);
+  let zellen = "";
+  for (let i = 0; i < versatz; i++) zellen += '<div class="dp-kal-zelle dp-kal-leer"></div>';
+  for (let t = 1; t <= tageImMonat; t++) {
+    const tag = `${dpMonat}-${String(t).padStart(2, "0")}`;
+    const istFahrtag = fahrtage.has(tag);
+    const vergangen = tag < heute;
+    const zuege = dpFahrten[tag] || [];
+    let chip = "";
+    if (istFahrtag) {
+      const { bedarf, ist } = dpTagStatus(tag);
+      const cls = ist < bedarf ? "dp-chip-bad" : ist > bedarf ? "dp-chip-warn" : "dp-chip-ok";
+      chip = `<span class="dp-chip ${cls}">${ist}/${bedarf}</span>`;
+    }
+    const ichDa = dpDienste.some((d) => d.fahrtag === tag && d.standort === dpStandort && d.uid === currentUid);
+    const klassen = ["dp-kal-zelle"];
+    if (istFahrtag) klassen.push("dp-kal-fahrtag");
+    if (vergangen) klassen.push("dp-kal-vorbei");
+    if (tag === heute) klassen.push("dp-kal-heute");
+    if (tag === dpAuswahl) klassen.push("dp-kal-gewaehlt");
+    zellen += `<button type="button" class="${klassen.join(" ")}" data-dp-tag="${tag}">
+      <span class="dp-kal-nr">${t}${ichDa ? ' <span title="Du bist eingeplant">★</span>' : ""}</span>
+      ${zuege.length ? `<span class="dp-kal-zug">🚂 ${escapeHtml(zuege.join(", "))}</span>` : ""}
+      ${chip}
+    </button>`;
+  }
+  dpKalender.innerHTML = `<div class="dp-kal-kopf">
+      <button type="button" class="btn btn-ghost btn-small" data-dp-monat="-1" ${dpMonat <= aktuellerMonat ? "disabled" : ""}>◀</button>
+      <strong>${DP_MONATE[monat - 1]} ${jahr}</strong>
+      <button type="button" class="btn btn-ghost btn-small" data-dp-monat="1">▶</button>
+    </div>
+    <div class="dp-kal-raster">
+      ${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((w) => `<div class="dp-kal-wt">${w}</div>`).join("")}
+      ${zellen}
+    </div>
+    <p class="rg-hint">🚂 = Fahrt aus der Fahrgastzählapp · Zahl = eingeplant/Bedarf in ${STANDORT_LABEL[dpStandort]} · ★ = du bist eingeplant</p>`;
+}
+
+function renderDpTag(tag, heute) {
+  const planId = `${tag}_${dpStandort}`;
+  const { bedarf, ist } = dpTagStatus(tag);
+  const vergangen = tag < heute;
+  const dienste = dpDienste.filter((d) => d.fahrtag === tag && d.standort === dpStandort)
+    .sort((a, b) => (a.von || "").localeCompare(b.von || "") || a.name.localeCompare(b.name, "de"));
+  const verf = dpVerf.filter((v) => v.fahrtag === tag && v.standort === dpStandort);
+  const meineVerf = verf.find((v) => v.uid === currentUid);
+  const chipCls = ist < bedarf ? "dp-chip-bad" : ist > bedarf ? "dp-chip-warn" : "dp-chip-ok";
+  const eingeplantUids = new Set(dienste.map((d) => d.uid));
+  const fahrten = dpFahrtDocs.filter((f) => f.fahrtag === tag).sort((a, b) => (a.zug || "").localeCompare(b.zug || ""));
+
+  const fahrtZeilen = fahrten.length ? fahrten.map((f) => `<li>
+      <span class="activity-desc">🚂 ${escapeHtml(DP_ZUG_NAME[f.zug] || f.zug || "Zug")} · ${f.sitzplaetze || 0} Sitzplätze</span>
+      ${istAdminUser && !vergangen ? `<button type="button" class="btn btn-ghost btn-small" data-dp="sitzplaetze" data-id="${f.id}">Sitzplätze ändern</button>` : ""}
+    </li>`).join("") : '<li class="activity-empty">Für diesen Tag gibt es noch keine Fahrt in der Fahrgastzählapp.</li>';
+
+  const fahrtAnlegen = istAdminUser && !vergangen ? `<div class="dp-admin">
+      <select id="dpZugWahl" aria-label="Zug">
+        ${Object.entries(DP_ZUG_NAME).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}
+      </select>
+      <button type="button" class="btn btn-brass btn-small" data-dp="fahrt-anlegen" data-tag="${tag}">+ Fahrt anlegen (Grundzug, ${DP_GRUNDZUG_SITZE} Sitzplätze)</button>
+    </div>` : "";
+
+  const dienstZeilen = dienste.length ? dienste.map((d) => `<li>
+      <span class="activity-desc">${escapeHtml(d.name)}${d.von ? " · " + escapeHtml(d.von) + (d.bis ? "–" + escapeHtml(d.bis) : "") : ""}${d.vertretungGesucht ? ' <span class="dp-chip dp-chip-warn">Vertretung gesucht</span>' : ""}</span>
+      ${!vergangen && d.uid === currentUid ? `<button type="button" class="btn btn-ghost btn-small" data-dp="vertretung" data-id="${d.id}">${d.vertretungGesucht ? "Suche beenden" : "Vertretung suchen"}</button>` : ""}
+      ${!vergangen && d.uid !== currentUid && d.vertretungGesucht ? `<button type="button" class="btn btn-brass btn-small" data-dp="uebernehmen" data-id="${d.id}">Übernehmen</button>` : ""}
+      ${istAdminUser && !vergangen ? `<button type="button" class="activity-storno-btn" data-dp="entfernen" data-id="${d.id}">Entfernen</button>` : ""}
+    </li>`).join("") : '<li class="activity-empty">Noch niemand eingeplant.</li>';
+
+  const verfZeilen = verf.length ? verf.sort((a, b) => a.name.localeCompare(b.name, "de")).map((v) => `<span class="dp-chip dp-v-${v.status}" title="${escapeHtml(v.notiz || "")}">${escapeHtml(v.name)}: ${DP_STATUS_TEXT[v.status] || v.status}${v.notiz ? " ✎" : ""}</span>`).join(" ")
+    : '<span class="opt">Noch keine Rückmeldungen.</span>';
+
+  const adminZeile = istAdminUser && !vergangen ? `<div class="dp-admin">
+      <select data-dp-person="${planId}">
+        <option value="">Person einplanen…</option>
+        ${dpMitarbeiter.filter((m) => !eingeplantUids.has(m.uid)).map((m) => {
+          const v = verf.find((x) => x.uid === m.uid);
+          return `<option value="${m.uid}">${escapeHtml(m.name)}${v ? " (" + DP_STATUS_TEXT[v.status] + ")" : ""}</option>`;
+        }).join("")}
+      </select>
+      <input type="time" data-dp-von="${planId}" title="von (optional)">
+      <input type="time" data-dp-bis="${planId}" title="bis (optional)">
+      <button type="button" class="btn btn-brass btn-small" data-dp="einplanen" data-tag="${tag}">Einplanen</button>
+      <span class="dp-bedarf">Bedarf
+        <button type="button" class="sale-step-btn dp-step" data-dp="bedarf" data-tag="${tag}" data-delta="-1">−</button>
+        <strong>${bedarf}</strong>
+        <button type="button" class="sale-step-btn dp-step" data-dp="bedarf" data-tag="${tag}" data-delta="1">+</button>
+      </span>
+    </div>` : "";
+
+  const verfMeine = !vergangen ? `<div class="dp-verf-meine">
+        <span>Ich:</span>
+        ${["kann", "vielleicht", "kannnicht"].map((st) => `<button type="button" class="btn btn-small ${meineVerf && meineVerf.status === st ? "btn-brass" : "btn-ghost"}" data-dp="verf" data-tag="${tag}" data-status="${st}">${DP_STATUS_TEXT[st]}</button>`).join("")}
+        ${meineVerf ? `<button type="button" class="btn btn-ghost btn-small" data-dp="verf-weg" data-tag="${tag}">zurücknehmen</button>` : ""}
+      </div>` : "";
+
+  return `<div class="panel dp-tag">
+    <div class="panel-head">
+      <h2>${dpWochentag(tag)}, ${formatDateDE(tag)}</h2>
+      <span class="dp-chip ${chipCls}">${ist}/${bedarf} besetzt · ${STANDORT_LABEL[dpStandort]}</span>
+    </div>
+    <ul class="dp-liste">${fahrtZeilen}</ul>
+    ${fahrtAnlegen}
+    <div class="dp-verf-kopf">Dienst Kasse ${STANDORT_LABEL[dpStandort]}</div>
+    <ul class="dp-liste">${dienstZeilen}</ul>
+    ${adminZeile}
+    <div class="dp-verf">
+      <div class="dp-verf-kopf">Verfügbarkeit</div>
+      <div class="dp-verf-liste">${verfZeilen}</div>
+      ${verfMeine}
+    </div>
+  </div>`;
+}
+
 function renderDienstplan() {
   if (!dpStandort) return;
   const heute = berlinHeute();
   const meinName = dpMeinName();
+  if (!dpMonat) dpMonat = heute.slice(0, 7);
 
-  // ---- Meine Dienste (alle Standorte)
-  const meine = dpDienste.filter((d) => d.uid === currentUid).sort((a, b) => a.fahrtag.localeCompare(b.fahrtag));
+  // ---- Meine Dienste (alle Standorte, kommende Tage)
+  const meine = dpDienste.filter((d) => d.uid === currentUid && d.fahrtag >= heute).sort((a, b) => a.fahrtag.localeCompare(b.fahrtag));
   dpMeine.innerHTML = meine.length ? meine.map((d) => `<li>
       <span class="dp-datum">${dpWochentag(d.fahrtag).slice(0, 2)}., ${formatDateDE(d.fahrtag)}</span>
       <span class="activity-desc">${STANDORT_LABEL[d.standort] || d.standort}${d.von ? " · " + escapeHtml(d.von) + (d.bis ? "–" + escapeHtml(d.bis) : "") : ""}${d.vertretungGesucht ? ' · <strong class="dp-chip dp-chip-warn">Vertretung gesucht</strong>' : ""}</span>
       <button type="button" class="btn btn-ghost btn-small" data-dp="vertretung" data-id="${d.id}">${d.vertretungGesucht ? "Suche beenden" : "Vertretung suchen"}</button>
     </li>`).join("") : '<li class="activity-empty">Du bist noch nicht eingeplant.</li>';
 
-  // ---- Offene Vertretungen (alle Standorte, nicht meine eigenen)
-  const offen = dpDienste.filter((d) => d.vertretungGesucht).sort((a, b) => a.fahrtag.localeCompare(b.fahrtag));
+  // ---- Offene Vertretungen (alle Standorte)
+  const offen = dpDienste.filter((d) => d.vertretungGesucht && d.fahrtag >= heute).sort((a, b) => a.fahrtag.localeCompare(b.fahrtag));
   dpVertretung.innerHTML = offen.length ? offen.map((d) => `<li>
       <span class="dp-datum">${dpWochentag(d.fahrtag).slice(0, 2)}., ${formatDateDE(d.fahrtag)}</span>
       <span class="activity-desc">${STANDORT_LABEL[d.standort] || d.standort} · bisher ${escapeHtml(d.name)}</span>
       ${d.uid === currentUid ? '<span class="activity-time">dein Dienst</span>' : `<button type="button" class="btn btn-brass btn-small" data-dp="uebernehmen" data-id="${d.id}">Übernehmen</button>`}
     </li>`).join("") : '<li class="activity-empty">Aktuell sucht niemand eine Vertretung.</li>';
 
-  // ---- Tage des gewählten Standorts
-  const tage = dpTageFuerStandort(dpStandort).filter((t) => t >= heute);
-  let unterbesetzt = 0;
-  const html = tage.map((tag) => {
-    const planId = `${tag}_${dpStandort}`;
-    const plan = dpPlaene[planId] || {};
-    const bedarf = Number.isInteger(plan.bedarf) ? plan.bedarf : DP_STANDARD_BEDARF;
-    const dienste = dpDienste.filter((d) => d.fahrtag === tag && d.standort === dpStandort)
-      .sort((a, b) => (a.von || "").localeCompare(b.von || "") || a.name.localeCompare(b.name, "de"));
-    const verf = dpVerf.filter((v) => v.fahrtag === tag && v.standort === dpStandort);
-    const meineVerf = verf.find((v) => v.uid === currentUid);
-    const ist = dienste.length;
-    const chipCls = ist < bedarf ? "dp-chip-bad" : ist > bedarf ? "dp-chip-warn" : "dp-chip-ok";
-    if (ist < bedarf) unterbesetzt++;
-    const zuege = dpFahrten[tag] ? dpFahrten[tag].join(", ") : "";
-    const eingeplantUids = new Set(dienste.map((d) => d.uid));
+  // ---- Kalender + gewählter Tag
+  const fahrtage = new Set(dpTageFuerStandort(dpStandort));
+  if (!dpAuswahl) {
+    const naechster = Array.from(fahrtage).sort().find((t) => t >= heute);
+    if (naechster) { dpAuswahl = naechster; dpMonat = naechster.slice(0, 7); }
+  }
+  renderDpKalender(heute, fahrtage);
+  dpTage.innerHTML = dpAuswahl ? renderDpTag(dpAuswahl, heute)
+    : '<div class="panel"><p class="activity-empty">Tippe im Kalender auf einen Tag.' + (istAdminUser ? " Admins können dort eine Fahrt anlegen." : "") + "</p></div>";
 
-    const dienstZeilen = dienste.length ? dienste.map((d) => `<li>
-        <span class="activity-desc">${escapeHtml(d.name)}${d.von ? " · " + escapeHtml(d.von) + (d.bis ? "–" + escapeHtml(d.bis) : "") : ""}${d.vertretungGesucht ? ' <span class="dp-chip dp-chip-warn">Vertretung gesucht</span>' : ""}</span>
-        ${d.uid === currentUid ? `<button type="button" class="btn btn-ghost btn-small" data-dp="vertretung" data-id="${d.id}">${d.vertretungGesucht ? "Suche beenden" : "Vertretung suchen"}</button>` : ""}
-        ${d.uid !== currentUid && d.vertretungGesucht ? `<button type="button" class="btn btn-brass btn-small" data-dp="uebernehmen" data-id="${d.id}">Übernehmen</button>` : ""}
-        ${istAdminUser ? `<button type="button" class="activity-storno-btn" data-dp="entfernen" data-id="${d.id}">Entfernen</button>` : ""}
-      </li>`).join("") : '<li class="activity-empty">Noch niemand eingeplant.</li>';
-
-    const verfZeilen = verf.length ? verf.sort((a, b) => a.name.localeCompare(b.name, "de")).map((v) => `<span class="dp-chip dp-v-${v.status}" title="${escapeHtml(v.notiz || "")}">${escapeHtml(v.name)}: ${DP_STATUS_TEXT[v.status] || v.status}${v.notiz ? " ✎" : ""}</span>`).join(" ")
-      : '<span class="opt">Noch keine Rückmeldungen.</span>';
-
-    const adminZeile = istAdminUser ? `<div class="dp-admin">
-        <select data-dp-person="${planId}">
-          <option value="">Person einplanen…</option>
-          ${dpMitarbeiter.filter((m) => !eingeplantUids.has(m.uid)).map((m) => {
-            const v = verf.find((x) => x.uid === m.uid);
-            return `<option value="${m.uid}">${escapeHtml(m.name)}${v ? " (" + DP_STATUS_TEXT[v.status] + ")" : ""}</option>`;
-          }).join("")}
-        </select>
-        <input type="time" data-dp-von="${planId}" title="von (optional)">
-        <input type="time" data-dp-bis="${planId}" title="bis (optional)">
-        <button type="button" class="btn btn-brass btn-small" data-dp="einplanen" data-tag="${tag}">Einplanen</button>
-        <span class="dp-bedarf">Bedarf
-          <button type="button" class="sale-step-btn dp-step" data-dp="bedarf" data-tag="${tag}" data-delta="-1">−</button>
-          <strong>${bedarf}</strong>
-          <button type="button" class="sale-step-btn dp-step" data-dp="bedarf" data-tag="${tag}" data-delta="1">+</button>
-        </span>
-      </div>` : "";
-
-    return `<div class="panel dp-tag">
-      <div class="panel-head">
-        <h2>${dpWochentag(tag).slice(0, 2)}., ${formatDateDE(tag)}</h2>
-        <span class="dp-chip ${chipCls}">${ist}/${bedarf} besetzt</span>
-      </div>
-      ${zuege ? `<p class="rg-hint">Zug laut Fahrgastzählapp: ${escapeHtml(zuege)}</p>` : ""}
-      <ul class="dp-liste">${dienstZeilen}</ul>
-      ${adminZeile}
-      <div class="dp-verf">
-        <div class="dp-verf-kopf">Verfügbarkeit</div>
-        <div class="dp-verf-liste">${verfZeilen}</div>
-        <div class="dp-verf-meine">
-          <span>Ich:</span>
-          ${["kann", "vielleicht", "kannnicht"].map((st) => `<button type="button" class="btn btn-small ${meineVerf && meineVerf.status === st ? "btn-brass" : "btn-ghost"}" data-dp="verf" data-tag="${tag}" data-status="${st}">${DP_STATUS_TEXT[st]}</button>`).join("")}
-          ${meineVerf ? `<button type="button" class="btn btn-ghost btn-small" data-dp="verf-weg" data-tag="${tag}">zurücknehmen</button>` : ""}
-        </div>
-      </div>
-    </div>`;
-  }).join("");
-
-  dpTage.innerHTML = html || '<div class="panel"><p class="activity-empty">Keine kommenden Fahrtage. Fahrten aus der Fahrgastzählapp erscheinen hier automatisch' + (istAdminUser ? ', oder lege unten einen Tag an.' : '.') + '</p></div>';
-
+  const unterbesetzt = Array.from(fahrtage).filter((t) => t >= heute).filter((t) => { const s = dpTagStatus(t); return s.ist < s.bedarf; }).length;
   const warn = [];
   if (!meinName) warn.push("Bitte oben deinen Namen eintragen und speichern, damit du eingeplant werden kannst.");
   if (unterbesetzt) warn.push(`${unterbesetzt} kommende${unterbesetzt === 1 ? "r Fahrtag ist" : " Fahrtage sind"} in ${STANDORT_LABEL[dpStandort]} noch unterbesetzt.`);
@@ -2451,6 +2520,16 @@ function renderDienstplan() {
 
 // ---- Aktionen (Event-Delegation für den ganzen Tab)
 el("tab-dienstplan").addEventListener("click", async (e) => {
+  const monatBtn = e.target.closest("[data-dp-monat]");
+  if (monatBtn && !monatBtn.disabled) {
+    const [j, m] = dpMonat.split("-").map(Number);
+    const d = new Date(Date.UTC(j, m - 1 + Number(monatBtn.dataset.dpMonat), 1));
+    dpMonat = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+    renderDienstplan();
+    return;
+  }
+  const tagBtn = e.target.closest("[data-dp-tag]");
+  if (tagBtn) { dpAuswahl = tagBtn.dataset.dpTag; renderDienstplan(); return; }
   const btn = e.target.closest("[data-dp]");
   if (!btn) return;
   const aktion = btn.dataset.dp;
@@ -2464,6 +2543,27 @@ el("tab-dienstplan").addEventListener("click", async (e) => {
       let notiz = "";
       if (btn.dataset.status !== "kann") notiz = (prompt("Optionaler Hinweis (z. B. ab 12 Uhr möglich) – leer lassen für keinen:") || "").trim().slice(0, 100);
       await setDoc(doc(db, "verfuegbarkeit", id), { fahrtag: tag, standort: dpStandort, uid: currentUid, name, status: btn.dataset.status, notiz, aktualisiert: serverTimestamp() });
+    } else if (aktion === "fahrt-anlegen" && istAdminUser) {
+      const zug = el("dpZugWahl").value;
+      const fahrtRef2 = doc(db, "fahrten", `${tag}_${zug}`);
+      if ((await getDoc(fahrtRef2)).exists()) { showToast("Diese Fahrt gibt es schon."); return; }
+      await setDoc(fahrtRef2, {
+        fahrtag: tag, zug, sitzplaetze: DP_GRUNDZUG_SITZE,
+        einzelperson: 0, familien: 0, gruppen: 0, wagen: [],
+        erstellt: serverTimestamp(), aktualisiert: serverTimestamp()
+      });
+      const planId = `${tag}_${dpStandort}`;
+      if (!dpPlaene[planId]) await setDoc(doc(db, "dienstplan", planId), { fahrtag: tag, standort: dpStandort, bedarf: DP_STANDARD_BEDARF }, { merge: true });
+      showToast(`Fahrt angelegt (Grundzug, ${DP_GRUNDZUG_SITZE} Sitzplätze).`);
+    } else if (aktion === "sitzplaetze" && istAdminUser) {
+      const f = dpFahrtDocs.find((x) => x.id === btn.dataset.id);
+      if (!f) return;
+      const eingabe = prompt(`Sitzplätze für ${DP_ZUG_NAME[f.zug] || f.zug} am ${formatDateDE(f.fahrtag)}:`, String(f.sitzplaetze || DP_GRUNDZUG_SITZE));
+      if (eingabe === null) return;
+      const n = parseInt(eingabe, 10);
+      if (!(n > 0 && n <= 2000)) { showToast("Bitte eine gültige Zahl eingeben."); return; }
+      await updateDoc(doc(db, "fahrten", f.id), { sitzplaetze: n, aktualisiert: serverTimestamp() });
+      showToast("Sitzplätze geändert.");
     } else if (aktion === "vertretung") {
       const d = dpDienste.find((x) => x.id === btn.dataset.id);
       if (d) await updateDoc(doc(db, "dienste", d.id), { vertretungGesucht: !d.vertretungGesucht });
@@ -2499,4 +2599,53 @@ el("tab-dienstplan").addEventListener("click", async (e) => {
   } catch (err) {
     showToast("Fehler: " + err.message);
   }
+});
+
+
+// ===========================================================
+// Start-Bildschirm: Name zum Konto + Dienstplan ohne Kasse öffnen
+// ===========================================================
+const setupName = el("setupName");
+const setupNameSpeichern = el("setupNameSpeichern");
+const dienstplanOeffnenBtn = el("dienstplanOeffnenBtn");
+
+async function ladeSetupName() {
+  try {
+    const snap = await getDoc(doc(db, "mitarbeiter", currentUid));
+    if (snap.exists() && snap.data().name) {
+      if (document.activeElement !== setupName) setupName.value = snap.data().name;
+      if (!kasseInput.value.trim()) kasseInput.value = snap.data().name.slice(0, 24);
+    }
+  } catch (e) { /* ohne Namen weiter */ }
+}
+
+async function speichereMitarbeiterName(name) {
+  await setDoc(doc(db, "mitarbeiter", currentUid), { name, email: auth.currentUser?.email || "", aktualisiert: serverTimestamp() }, { merge: true });
+}
+
+setupNameSpeichern.addEventListener("click", async () => {
+  const name = setupName.value.trim();
+  if (!name) { showSetupError("Bitte einen Namen eingeben."); return; }
+  try {
+    await speichereMitarbeiterName(name);
+    showSetupError("");
+    showSetupInfo("Name gespeichert.");
+    if (!kasseInput.value.trim()) kasseInput.value = name.slice(0, 24);
+  } catch (err) { showSetupError("Fehler: " + err.message); }
+});
+
+// Dienstplan ohne Kassensitzung: App-Bildschirm mit nur dem Dienstplan-Tab
+dienstplanOeffnenBtn.addEventListener("click", async () => {
+  const name = setupName.value.trim();
+  if (name) { try { await speichereMitarbeiterName(name); } catch (e) { /* weiter */ } }
+  document.body.classList.add("dp-only");
+  changeSessionBtn.textContent = "← Zurück";
+  setupScreen.classList.add("hidden");
+  appScreen.classList.remove("hidden");
+  tabbar.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("hidden", b.dataset.tab !== "dienstplan"));
+  document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === "tab-dienstplan"));
+  tabbar.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === "dienstplan"));
+  setConnStatus("online");
+  dpStandort = selectedStandort || dpStandort || "neustadt";
+  starteDienstplan();
 });

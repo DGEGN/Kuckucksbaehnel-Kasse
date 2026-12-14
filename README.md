@@ -418,7 +418,8 @@ Rundungsfehler bei Kommazahlen zu vermeiden.
 ## Neu: Dienstplan (Tab „Dienstplan“)
 
 - **Namen:** Jeder tippt einmal seinen Namen ein („Mein Name im Dienstplan“). Er wird in `mitarbeiter/{uid}` gespeichert; Admins wählen daraus beim Einplanen.
-- **Tage:** Kommende Fahrtage kommen automatisch aus der Fahrgastzählapp (`fahrten`). Admins können zusätzlich Tage anlegen (`dienstplan/{Fahrtag_Standort}`).
+- **Kalender:** Der Dienstplan zeigt einen Monatskalender. Fahrten aus der Fahrgastzählapp (`fahrten`) erscheinen automatisch (🚂), dazu „eingeplant/Bedarf“ je Tag. Tippt man einen Tag an, erscheinen darunter Fahrt, Dienst und Verfügbarkeit.
+- **Fahrt anlegen:** Admins können für einen Tag direkt eine Fahrt anlegen (Zug wählen). Sie wird als `fahrten/{Fahrtag_Zug}` mit einem Grundzug von **300 Sitzplätzen** angelegt, ohne Wagen, und erscheint sofort in der Fahrgastzählapp. Die Sitzplätze lassen sich im Dienstplan („Sitzplätze ändern“) oder in der Fahrgastzählapp (Wagen) nachträglich ändern.
 - **Planen:** Admins planen Personen ein (optional mit Uhrzeit) und legen den Bedarf je Tag fest (Standard 2). Chip „x/y besetzt“ und Warnung bei Unterbesetzung.
 - **Wünsche:** Alle melden je Tag „kann“ / „vielleicht“ / „kann nicht“ (optional mit Hinweis). Admins sehen das beim Einplanen.
 - **Tausch:** Wer eingeplant ist, kann „Vertretung suchen“; andere Bearbeiter sehen das unter „Vertretung gesucht“ und können den Dienst übernehmen.
