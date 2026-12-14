@@ -343,5 +343,70 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid;
       allow update, delete: if false;
     }
+
+    // ===========================================================
+    // Dienstplanung (Kassen-/Verkaufsdienst). Alle Collections sind flach,
+    // damit die App sie mit einfachen Abfragen laden kann.
+    // - mitarbeiter/{uid}: Anzeigename je Konto (jeder pflegt nur seinen eigenen)
+    // - dienstplan/{Fahrtag_Standort}: Sollbesetzung/Notiz je Tag (nur Admins)
+    // - dienste/{id}: eingeplante Person (Admins planen; Tauschfunktion siehe unten)
+    // - verfuegbarkeit/{Fahrtag_Standort_uid}: Wunsch/Verfügbarkeit je Person
+    // Vergangene Tage sind gesperrt (gleiche Regel wie das Kassenbuch).
+    // ===========================================================
+    match /mitarbeiter/{userId} {
+      allow read: if istBearbeiter();
+      allow create, update: if istBearbeiter()
+        && (request.auth.uid == userId || istAdmin())
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 60;
+      allow delete: if istAdmin();
+    }
+
+    match /dienstplan/{planId} {
+      allow read: if istBearbeiter();
+      allow create, update: if istAdmin()
+        && !istKassenDatumArchiviert(planId)
+        && request.resource.data.bedarf is int
+        && request.resource.data.bedarf >= 0
+        && request.resource.data.bedarf <= 30;
+      allow delete: if istAdmin();
+    }
+
+    match /dienste/{dienstId} {
+      allow read: if istBearbeiter();
+
+      allow create: if istAdmin()
+        && !istKassenDatumArchiviert(request.resource.data.fahrtag)
+        && request.resource.data.keys().hasAll(['fahrtag', 'standort', 'uid', 'name']);
+
+      // Admins dürfen alles ändern. Die eingeplante Person darf nur
+      // "Vertretung gesucht" setzen/zurücknehmen. Eine andere Person darf einen
+      // Dienst mit offener Vertretungssuche für sich übernehmen.
+      allow update: if istBearbeiter()
+        && !istKassenDatumArchiviert(resource.data.fahrtag)
+        && (
+          istAdmin()
+          || (resource.data.uid == request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['vertretungGesucht']))
+          || (resource.data.get('vertretungGesucht', false) == true
+              && request.resource.data.uid == request.auth.uid
+              && request.resource.data.vertretungGesucht == false
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid', 'name', 'vertretungGesucht', 'uebernommenVon']))
+        );
+
+      allow delete: if istAdmin() && !istKassenDatumArchiviert(resource.data.fahrtag);
+    }
+
+    match /verfuegbarkeit/{vId} {
+      allow read: if istBearbeiter();
+      allow create, update: if istBearbeiter()
+        && (request.resource.data.uid == request.auth.uid || istAdmin())
+        && !istKassenDatumArchiviert(request.resource.data.fahrtag)
+        && request.resource.data.status in ['kann', 'vielleicht', 'kannnicht'];
+      allow delete: if istBearbeiter()
+        && (resource.data.uid == request.auth.uid || istAdmin())
+        && !istKassenDatumArchiviert(resource.data.fahrtag);
+    }
   }
 }

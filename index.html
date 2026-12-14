@@ -145,6 +145,7 @@
     <button class="tab-btn" data-tab="kassenbuch">Kassenbuch</button>
     <button class="tab-btn" data-tab="bericht">Verkaufsbericht</button>
     <button class="tab-btn" data-tab="preise">Preise</button>
+    <button class="tab-btn" data-tab="dienstplan">Dienstplan</button>
   </nav>
 
   <main class="main">
@@ -469,6 +470,51 @@
           <button class="link-btn" id="berichtCsv">als Text kopieren</button>
         </div>
         <p class="rg-hint" id="berichtHinweis"></p>
+      </div>
+    </section>
+
+    <!-- ================= TAB: DIENSTPLAN ================= -->
+    <section class="tab-panel" id="tab-dienstplan">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Dienstplan Kasse</h2>
+          <span class="panel-sub">Kassen-/Verkaufsdienst je Fahrtag und Standort</span>
+        </div>
+
+        <div class="dp-name-row">
+          <label for="dpName">Mein Name im Dienstplan</label>
+          <div class="kb-anfangsbestand-row">
+            <input type="text" id="dpName" maxlength="60" placeholder="Vor- und Nachname">
+            <button class="btn btn-ghost btn-small" id="dpNameSpeichern">Speichern</button>
+          </div>
+        </div>
+
+        <div class="toggle-group toggle-group-3" id="dpStandortGroup">
+          <button type="button" class="toggle-btn" data-standort="neustadt">Neustadt</button>
+          <button type="button" class="toggle-btn" data-standort="lambrecht">Lambrecht</button>
+          <button type="button" class="toggle-btn" data-standort="elmstein">Elmstein</button>
+        </div>
+        <div id="dpWarnung" class="dp-warnung hidden"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2>Meine Dienste</h2><span class="panel-sub">alle Standorte, kommende Fahrtage</span></div>
+        <ul class="dp-liste" id="dpMeine"><li class="activity-empty">Noch keine Dienste.</li></ul>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2>Vertretung gesucht</h2><span class="panel-sub">Dienste, die jemand abgeben möchte</span></div>
+        <ul class="dp-liste" id="dpVertretung"><li class="activity-empty">Aktuell sucht niemand eine Vertretung.</li></ul>
+      </div>
+
+      <div id="dpTage"></div>
+
+      <div class="panel hidden" id="dpAdminPanel">
+        <div class="panel-head"><h2>Fahrtag hinzufügen</h2><span class="panel-sub">nur Admins – für Tage ohne Fahrt in der Fahrgastzählapp</span></div>
+        <div class="kb-anfangsbestand-row">
+          <input type="date" id="dpNeuerTag">
+          <button class="btn btn-brass btn-small" id="dpTagHinzufuegen">Tag anlegen</button>
+        </div>
       </div>
     </section>
 

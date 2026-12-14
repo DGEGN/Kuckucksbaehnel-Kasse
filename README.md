@@ -415,6 +415,15 @@ Rundungsfehler bei Kommazahlen zu vermeiden.
 - **Vollbesetzt-Alarm:** Popup mit Dauerton bis „OK“. Eigene Tondatei als `alarm.mp3` in den App-Ordner legen; fehlt sie, piept die App ersatzweise. Der Ton startet erst, nachdem einmal getippt wurde (Browser-Vorgabe).
 - **Rules neu veröffentlichen!** (`firestore.rules`).
 
+## Neu: Dienstplan (Tab „Dienstplan“)
+
+- **Namen:** Jeder tippt einmal seinen Namen ein („Mein Name im Dienstplan“). Er wird in `mitarbeiter/{uid}` gespeichert; Admins wählen daraus beim Einplanen.
+- **Tage:** Kommende Fahrtage kommen automatisch aus der Fahrgastzählapp (`fahrten`). Admins können zusätzlich Tage anlegen (`dienstplan/{Fahrtag_Standort}`).
+- **Planen:** Admins planen Personen ein (optional mit Uhrzeit) und legen den Bedarf je Tag fest (Standard 2). Chip „x/y besetzt“ und Warnung bei Unterbesetzung.
+- **Wünsche:** Alle melden je Tag „kann“ / „vielleicht“ / „kann nicht“ (optional mit Hinweis). Admins sehen das beim Einplanen.
+- **Tausch:** Wer eingeplant ist, kann „Vertretung suchen“; andere Bearbeiter sehen das unter „Vertretung gesucht“ und können den Dienst übernehmen.
+- **Rules neu veröffentlichen** (neue Collections `mitarbeiter`, `dienstplan`, `dienste`, `verfuegbarkeit`). Vergangene Tage sind wie beim Kassenbuch gesperrt.
+
 ## Lokal testen
 
 ```bash

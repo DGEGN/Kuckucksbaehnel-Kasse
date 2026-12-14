@@ -653,3 +653,28 @@ textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; mar
 .platz-bar.platz-knapp { background: #fff3d6; border-color: #c98a00; }
 .platz-bar.platz-voll { background: #fde7e5; border-color: #b3261e; }
 .res-gewaehlt { background: #fff3d6; border-radius: 8px; }
+
+
+/* ---- Dienstplan ---- */
+.dp-name-row { margin-bottom: 14px; }
+.dp-warnung { margin-top: 12px; padding: 10px 14px; border-radius: 8px; background: #fff3d6; border: 2px solid #c98a00; font-weight: 600; }
+.dp-liste { list-style: none; margin: 0 0 10px; padding: 0; }
+.dp-liste li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px dashed var(--line, #d8cfb8); }
+.dp-liste li:last-child { border-bottom: none; }
+.dp-datum { font-family: var(--font-mono); font-weight: 700; min-width: 8.5em; }
+.dp-chip { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: .8rem; font-weight: 600; background: #eee6d0; }
+.dp-chip-ok { background: #d5ecdc; color: #1f5a33; }
+.dp-chip-warn { background: #fff0c2; color: #7a5200; }
+.dp-chip-bad { background: #fde1de; color: #8a1a12; }
+.dp-v-kann { background: #d5ecdc; color: #1f5a33; }
+.dp-v-vielleicht { background: #fff0c2; color: #7a5200; }
+.dp-v-kannnicht { background: #fde1de; color: #8a1a12; }
+.dp-admin { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; }
+.dp-admin select, .dp-admin input[type=time] { padding: 8px; font: inherit; border-radius: 8px; border: 1px solid #c9bd9e; }
+.dp-bedarf { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
+.dp-step { width: 36px; height: 36px; font-size: 1.2rem; }
+.dp-verf { border-top: 1px solid #e3dac2; padding-top: 10px; }
+.dp-verf-kopf { font-weight: 700; margin-bottom: 6px; }
+.dp-verf-liste { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.dp-verf-meine { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#dpStandortGroup { margin-top: 4px; }
