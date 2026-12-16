@@ -722,3 +722,17 @@ body.dp-only #viewToggle { display: none; }
 .schulung-banner { position: sticky; top: 0; z-index: 50; background: repeating-linear-gradient(45deg, #f5c542, #f5c542 14px, #e6b32a 14px, #e6b32a 28px); color: #3a2a00; text-align: center; font-weight: 800; padding: 8px 12px; font-size: .88rem; border-bottom: 2px solid #8a6a00; }
 .app.schulung-modus { outline: 4px solid #f5c542; outline-offset: -4px; }
 .schulung-btn { border-style: dashed; }
+
+/* ---- Lern-Tutorial ---- */
+.tut-start { margin-bottom: 14px; border: 2px dashed #e6b32a; }
+.tut-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.tut-box { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); z-index: 200; background: #fffbe8; border: 3px solid #e6b32a; border-radius: 14px; padding: 12px 14px 10px; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.tut-kopf { display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: .82rem; color: #6b4e00; margin-bottom: 6px; }
+.tut-x { background: none; border: none; font-size: 1.1rem; cursor: pointer; color: #6b4e00; }
+.tut-text { font-size: .95rem; line-height: 1.5; color: #201c15; max-height: 38vh; overflow-y: auto; }
+.tut-bar { height: 6px; border-radius: 3px; background: #efe2ac; margin: 10px 0 8px; overflow: hidden; }
+.tut-bar span { display: block; height: 100%; background: #e6b32a; transition: width .3s; }
+.tut-fuss { display: flex; justify-content: flex-end; }
+.tut-ziel { outline: 4px solid #f5a300 !important; outline-offset: 3px; border-radius: 8px; animation: tutpuls 1.2s ease-in-out infinite; position: relative; z-index: 150; }
+@keyframes tutpuls { 50% { box-shadow: 0 0 0 10px rgba(245,163,0,.35); } }
+@media (max-width: 760px) { .tut-box { bottom: 84px; } }

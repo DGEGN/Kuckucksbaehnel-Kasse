@@ -19,20 +19,18 @@ import {
 // Firebase-Konsole -> Projekteinstellungen -> "Meine Apps" -> Web-App
 // ---------------------------------------------------------
 const firebaseConfig = {
-  apiKey: "AIzaSyCpfHTMh8zx2hmcxjF-ayIjW0lFtJcBtSM",
-  authDomain: "kuckuck-fahrkarten.firebaseapp.com",
-  databaseURL: "https://kuckuck-fahrkarten-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "kuckuck-fahrkarten",
-  storageBucket: "kuckuck-fahrkarten.firebasestorage.app",
-  messagingSenderId: "732559401683",
-  appId: "1:732559401683:web:dbfb8ef56c85c73de46a26"
+  apiKey: "DEIN_API_KEY",
+  authDomain: "DEIN_PROJEKT.firebaseapp.com",
+  projectId: "DEIN_PROJEKT",
+  storageBucket: "DEIN_PROJEKT.appspot.com",
+  messagingSenderId: "DEINE_SENDER_ID",
+  appId: "DEINE_APP_ID"
 };
 
 // TODO: Web-App-URL des Google Apps Script (endet auf "/exec"), siehe
 // google-apps-script.gs für Code + Einrichtung. Leer lassen/Platzhalter
 // stehen lassen, um die Google-Sheets-Übertragung vorerst zu deaktivieren.
-const GOOGLE_SHEETS_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbxCcl_HOSmDsKFRPWv6T2H2KNoYQ3N0z8EE2hI58OzYCb5ipMTTXWgxGil8RyazrWCZ/exec";
-
+const GOOGLE_SHEETS_WEBHOOK_URL = "DEINE_APPS_SCRIPT_WEB_APP_URL";
 
 const firebaseApp = initializeApp(firebaseConfig);
 const db = getFirestore(firebaseApp);
@@ -275,6 +273,8 @@ const vtabOnline = el("vtabOnline");
 const resPanelOnline = el("resPanelOnline");
 const resListeOnline = el("resListeOnline");
 const schulungBanner = el("schulungBanner");
+const tutStartEl = el("tutStart");
+const tutBoxEl = el("tutBox");
 const berichtKarte = el("berichtKarte");
 const berichtOnline = el("berichtOnline");
 const berichtOnlineAuto = el("berichtOnlineAuto");
@@ -615,6 +615,8 @@ function enterApp() {
   berichtGruppenStandort.textContent = STANDORT_LABEL[session.standort] || session.standort;
   preiseStandort.textContent = STANDORT_LABEL[session.standort] || session.standort;
 
+  tutBeenden();
+  tutStartEl.classList.toggle("hidden", !istSchulung());
   schulungBanner.classList.toggle("hidden", !istSchulung());
   appScreen.classList.toggle("schulung-modus", istSchulung());
   setVtab("fahrkarten");
@@ -662,6 +664,7 @@ function applyRolleZuUI() {
 }
 
 function leaveApp() {
+  tutBeenden();
   document.body.classList.remove("dp-only");
   changeSessionBtn.textContent = "Kasse wechseln";
   stoppeDienstplan();
@@ -1350,6 +1353,7 @@ rgVerbuchen.addEventListener("click", async () => {
       artikelBar: istBar ? Math.min(artikelTotalCents(), zuZahlen) : 0
     };
     await bucheKassenbuch(istBar ? "einzahlung" : "kartenzahlung", zuZahlen, grund, verkaufDetails);
+    verkaufZaehler++; // für das Lern-Tutorial
 
     if (istSchulung() && gewRes && ((gewResModus === "gruppe" && gruppenPosten.length) || (gewResModus === "online" && onlinePosten.length))) {
       reservierungen = reservierungen.filter((r) => r.id !== gewRes.id); // Demo-Reservierung ist "angekommen"
@@ -2445,7 +2449,7 @@ platzBar.addEventListener("click", () => {
 
 
 // Sichtbare Versionsangabe unten auf der Seite (zeigt, ob wirklich die neue Datei geladen wurde)
-const APP_VERSION = "2026-12-16-v18";
+const APP_VERSION = "2026-12-16-v19";
 (function () {
   const v = document.createElement("div");
   v.textContent = "App-Version " + APP_VERSION;
@@ -2974,4 +2978,151 @@ dienstplanOeffnenBtn.addEventListener("click", async () => {
   setConnStatus("online");
   dpStandort = (selectedStandort !== "schulung" && selectedStandort) || dpStandort || "neustadt";
   starteDienstplan();
+});
+
+
+// ===========================================================
+// LERN-TUTORIAL (nur im Schulungsmodus)
+// Jede Lektion besteht aus Schritten. Ein Schritt mit "check" geht von selbst weiter,
+// sobald die Aktion erledigt ist; ohne "check" gibt es einen "Weiter"-Knopf.
+// ===========================================================
+let verkaufZaehler = 0;
+let tut = null;       // { id, schritte, i, startZaehler, scrollGemacht }
+let tutTimer = null;
+const tutQ = (sel) => document.querySelector(sel);
+const tutTicket = (key) => (TICKET_TYPES.find((t) => t.key === key) || {}).label || key;
+const tutPlusBtn = (key) => () => tutQ(`#saleList .sale-qty[data-key="${key}"]`)?.closest(".sale-row");
+
+// Welcher Schnellwahl-Betrag passt zum Kunden? (kleinster Chip, der reicht)
+function tutGegeben() {
+  const euroBetrag = zuZahlenCents() / 100;
+  const chip = [5, 10, 20, 50, 100].find((c) => c >= euroBetrag);
+  return chip ? { val: String(chip), cents: chip * 100, label: chip + " €" } : { val: "passend", cents: null, label: "passend" };
+}
+
+const TUT_LEKTIONEN = {
+  bar: {
+    titel: "Barverkauf",
+    schritte: [
+      { text: () => "Willkommen! Hier übst du einen <b>normalen Verkauf am Schalter</b> – ohne echtes Geld. Nichts, was du hier machst, landet im echten Kassenbuch.<br><br>Der Ablauf ist immer gleich: <b>1.</b> Tickets wählen · <b>2.</b> Geld vom Kunden nehmen · <b>3.</b> Rückgeld herausgeben · <b>4.</b> Kauf abschließen." },
+      { tab: "fahrkarten", ziel: tutPlusBtn("ra"), check: () => (saleQty.ra || 0) === 2,
+        text: () => `Eine Familie möchte fahren: <b>2 Erwachsene und 2 Kinder</b>, jeweils <b>Hin- und Rückfahrt</b>.<br><br>Im Tab „Fahrkarten“ stehen alle Ticketarten. Tippe <b>2× auf das +</b> bei „${tutTicket("ra")}“.${(saleQty.ra || 0) > 2 ? "<br><b>Zu viele – korrigiere mit dem −.</b>" : ""}` },
+      { tab: "fahrkarten", ziel: tutPlusBtn("rk"), check: () => (saleQty.ra || 0) === 2 && (saleQty.rk || 0) === 2,
+        text: () => `Gut! Jetzt die Kinder: Tippe <b>2× auf das +</b> bei „${tutTicket("rk")}“.${(saleQty.rk || 0) > 2 ? "<br><b>Zu viele – korrigiere mit dem −.</b>" : ""}` },
+      { ziel: () => tutQ(`#tab-verkauf .chip[data-val="${tutGegeben().val}"]`), check: () => rgGegebenCents >= zuZahlenCents() && zuZahlenCents() > 0 && (tutGegeben().cents == null || rgGegebenCents === tutGegeben().cents),
+        text: () => `Die App rechnet selbst zusammen: <b>Zu zahlen: ${euro(zuZahlenCents())}</b> (rechts im Kassenbon, am Handy in der Leiste unten).<br><br>Die Familie gibt dir <b>${tutGegeben().label}</b>. Tippe unter „Gegeben“ auf den Schnellwahl-Knopf <b>${tutGegeben().label}</b>. (Mit dem Ziffernblock geht auch jeder andere Betrag.)` },
+      { ziel: () => rgResult,
+        text: () => `Jetzt zeigt dir die App das <b>Rückgeld: ${euro(Math.max(0, rgGegebenCents - zuZahlenCents()))}</b> und darunter, <b>welche Scheine und Münzen</b> du herausgeben sollst (günstigste Stückelung).<br><br>Gib dem Kunden das Rückgeld und zähle es vor.` },
+      { ziel: () => rgVerbuchen, check: () => verkaufZaehler > tut.startZaehler,
+        text: () => "Alles erledigt? Dann tippe auf <b>„Kauf abschließen“</b>. Erst damit wird der Verkauf gebucht – im Kassenbuch, im Verkaufsbericht und bei den Fahrgästen." },
+      { text: () => "<b>Geschafft! 🎉</b> Der Verkauf steht jetzt im Tab <b>Kassenbuch</b> (nur in der Schulung). Hast du dich mal vertippt, kannst du dort die Buchung mit <b>„Stornieren“</b> rückgängig machen.<br><br>Als Nächstes: Lektion 2 (Online-Ticket) oder 3 (Gruppe)." }
+    ]
+  },
+  online: {
+    titel: "Online-Ticket (pretix)",
+    schritte: [
+      { text: () => "Manche Kunden haben ihr Ticket schon <b>im Internet bei pretix bezahlt</b>. Am Schalter bekommen sie nur noch die gedruckte Fahrkarte. Deshalb gilt: <b>Es wird kein Geld kassiert</b> – aber die Fahrgäste und die Fahrkarte müssen trotzdem gebucht werden." },
+      { tab: "online", ziel: () => tutQ('#resListeOnline [data-res="demo-o1"]'), check: () => gewaehlteRes && gewaehlteRes.id === "demo-o1",
+        text: () => "Ein Kunde zeigt dir seine Bestellung <b>#A1B2C</b>. Im Tab „Online“ stehen oben die angemeldeten Online-Bestellungen. Tippe bei <b>pretix #A1B2C</b> auf <b>„Auswählen“</b>." },
+      { tab: "online", ziel: () => tutQ("#onlineList"),
+        text: () => `Die gebuchten Tickets wurden <b>automatisch eingetragen</b>: ${escapeHtml(ticketsText(gewaehlteRes && gewaehlteRes.tickets) || "–")}.<br><br>Vergleiche das mit dem Ticket oder der Bestätigung des Kunden. Stimmt etwas nicht, kannst du die Zahlen mit + und − ändern.` },
+      { ziel: () => tutQ("#zuZahlen"),
+        text: () => "Beachte: <b>Zu zahlen: 0,00 €</b>. Der Kunde hat ja schon online bezahlt. Du musst kein Geld nehmen und kein Rückgeld geben." },
+      { ziel: () => rgVerbuchen, check: () => verkaufZaehler > tut.startZaehler,
+        text: () => "Gib die Fahrkarten aus dem Kartenblock aus (die <b>laufende Nummer</b> kommt später im Verkaufsbericht in den Ticketbestand). Dann tippe auf <b>„Kauf abschließen“</b>." },
+      { text: () => "<b>Geschafft! 🎉</b> Die Bestellung ist als <b>angekommen</b> abgehakt, die Plätze zählen jetzt als besetzt. Im Verkaufsbericht wird der Wert der Online-Tickets automatisch vom erwarteten Bargeld abgezogen, damit die Kasse stimmt." }
+    ]
+  },
+  gruppe: {
+    titel: "Gruppe mit Reservierung",
+    schritte: [
+      { text: () => "Gruppen melden sich vorher an. Die Anmeldung steht in der Fahrgastzählapp. Am Schalter wählst du die Gruppe aus, <b>zählst die tatsächliche Anzahl</b> und kassierst einen <b>freien Preis pro Person</b>." },
+      { tab: "gruppen", ziel: () => tutQ('#resListe [data-res="demo-g1"]'), check: () => gewaehlteRes && gewaehlteRes.id === "demo-g1",
+        text: () => "Die <b>Schulklasse 4b</b> ist da. Tippe im Tab „Gruppen“ bei „Schulklasse 4b (Demo)“ auf <b>„Auswählen“</b>." },
+      { tab: "gruppen", ziel: () => tutQ('#gruppenList .sale-qty[data-key="gk"]')?.closest(".sale-row"), check: () => (gruppenQty.gk || 0) === 20 && (gruppenQty.ge || 0) === 3,
+        text: () => "Angemeldet waren 3 Erwachsene und 22 Kinder – <b>gekommen sind aber nur 20 Kinder</b>. Ändere bei „Gruppe Kind“ die Anzahl auf <b>20</b> (mit − oder direkt eintippen). Es gilt immer die tatsächliche Zahl." },
+      { tab: "gruppen", ziel: () => tutQ("#gruppenList"), check: () => (gruppenPreis.ge || 0) > 0 && (gruppenPreis.gk || 0) > 0,
+        text: () => "Gruppen haben keinen festen Preis aus der Preisliste. Trage bei <b>beiden Zeilen den Preis pro Person</b> ein, zum Beispiel <b>4,00</b>. Danach rechnet die App die Summe aus." },
+      { ziel: () => tutQ(".chip-passend"), check: () => zuZahlenCents() > 0 && rgGegebenCents >= zuZahlenCents(),
+        text: () => `Zu zahlen: <b>${euro(zuZahlenCents())}</b>. Die Lehrerin zahlt passend bar. Tippe unter „Gegeben“ auf <b>„passend“</b>.` },
+      { ziel: () => rgVerbuchen, check: () => verkaufZaehler > tut.startZaehler,
+        text: () => "Tippe auf <b>„Kauf abschließen“</b>. Dabei wird die Gruppe in der Fahrgastzählapp als <b>angekommen</b> abgehakt und mit der tatsächlichen Zahl gezählt." },
+      { text: () => "<b>Geschafft! 🎉</b> Gruppenverkäufe stehen im Verkaufsbericht in einer eigenen Zeile, sie haben keine laufende Ticketnummer." }
+    ]
+  }
+};
+
+function tutStarten(id) {
+  if (!istSchulung() || !TUT_LEKTIONEN[id]) return;
+  document.querySelector('#tabbar .tab-btn[data-tab="verkauf"]')?.click();
+  rgReset.click();               // leerer Warenkorb
+  subscribeReservierungen();     // Demo-Reservierungen wiederherstellen
+  setZahlweise("bar");
+  tut = { id, schritte: TUT_LEKTIONEN[id].schritte, i: 0, startZaehler: verkaufZaehler, aktiv: -1 };
+  tutStartEl.classList.add("hidden");
+  tutBoxEl.classList.remove("hidden");
+  clearInterval(tutTimer);
+  tutTimer = setInterval(tutTick, 350);
+  tutTick();
+}
+
+function tutBeenden() {
+  clearInterval(tutTimer); tutTimer = null;
+  tut = null;
+  tutBoxEl.classList.add("hidden");
+  document.querySelectorAll(".tut-ziel").forEach((n) => n.classList.remove("tut-ziel"));
+  if (istSchulung()) tutStartEl.classList.remove("hidden");
+}
+
+function tutWeiter() {
+  if (!tut) return;
+  if (tut.i >= tut.schritte.length - 1) { tutBeenden(); return; }
+  tut.i++;
+  tutTick();
+}
+
+function tutTick() {
+  if (!tut) return;
+  const schritt = tut.schritte[tut.i];
+  const neu = tut.aktiv !== tut.i;
+  if (neu) {
+    tut.aktiv = tut.i;
+    tut.scroll = false;
+    if (schritt.tab && vtab !== schritt.tab) setVtab(schritt.tab);
+  }
+  // Automatisch weiter, sobald die Aktion erledigt ist
+  if (schritt.check && !neu) {
+    let ok = false;
+    try { ok = !!schritt.check(); } catch (e) { ok = false; }
+    if (ok) { tutWeiter(); return; }
+  }
+  const letzter = tut.i === tut.schritte.length - 1;
+  const lektion = TUT_LEKTIONEN[tut.id];
+  const proz = Math.round(((tut.i + 1) / tut.schritte.length) * 100);
+  tutBoxEl.innerHTML = `<div class="tut-kopf"><span>🎓 ${lektion.titel} · Schritt ${tut.i + 1} von ${tut.schritte.length}</span>
+      <button type="button" class="tut-x" data-tut-aktion="ende" aria-label="Tutorial beenden">✕</button></div>
+    <div class="tut-text">${schritt.text()}</div>
+    <div class="tut-bar"><span style="width:${proz}%"></span></div>
+    <div class="tut-fuss">
+      ${schritt.check ? '<button type="button" class="btn btn-ghost btn-small" data-tut-aktion="weiter">Schritt überspringen</button>'
+        : `<button type="button" class="btn btn-brass btn-small" data-tut-aktion="weiter">${letzter ? "Fertig" : "Weiter"}</button>`}
+    </div>`;
+  // Ziel hervorheben
+  document.querySelectorAll(".tut-ziel").forEach((n) => n.classList.remove("tut-ziel"));
+  let ziel = null;
+  try { ziel = schritt.ziel ? schritt.ziel() : null; } catch (e) { ziel = null; }
+  if (ziel) {
+    ziel.classList.add("tut-ziel");
+    if (!tut.scroll) { tut.scroll = true; ziel.scrollIntoView({ behavior: "smooth", block: "center" }); }
+  }
+}
+
+tutBoxEl.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-tut-aktion]");
+  if (!b) return;
+  if (b.dataset.tutAktion === "ende") tutBeenden(); else tutWeiter();
+});
+tutStartEl.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-tut]");
+  if (b) tutStarten(b.dataset.tut);
 });
