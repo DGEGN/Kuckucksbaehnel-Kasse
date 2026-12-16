@@ -739,3 +739,8 @@ body.dp-only #viewToggle { display: none; }
 
 .fam-kinder { display: block; margin-top: 4px; }
 .fam-input { width: 3em; text-align: center; font: inherit; padding: 2px 4px; border: 1px solid var(--paper-dark, #d9caa1); border-radius: 6px; }
+
+.fam-btn, .fam-step { font: inherit; font-size: .8rem; font-weight: 700; padding: 5px 10px; margin: 2px 4px 2px 0; border: 2px solid var(--paper-dark, #d9caa1); border-radius: 8px; background: #fff; color: var(--ink, #201c15); cursor: pointer; }
+.fam-btn.active { background: var(--forest, #263c2b); border-color: var(--forest, #263c2b); color: #f3ecda; }
+.fam-step { padding: 5px 12px; }
+.fam-mix { display: inline-block; margin-left: 6px; }

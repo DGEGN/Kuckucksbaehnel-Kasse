@@ -19,21 +19,18 @@ import {
 // Firebase-Konsole -> Projekteinstellungen -> "Meine Apps" -> Web-App
 // ---------------------------------------------------------
 const firebaseConfig = {
-  apiKey: "AIzaSyCpfHTMh8zx2hmcxjF-ayIjW0lFtJcBtSM",
-  authDomain: "kuckuck-fahrkarten.firebaseapp.com",
-  databaseURL: "https://kuckuck-fahrkarten-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "kuckuck-fahrkarten",
-  storageBucket: "kuckuck-fahrkarten.firebasestorage.app",
-  messagingSenderId: "732559401683",
-  appId: "1:732559401683:web:dbfb8ef56c85c73de46a26"
+  apiKey: "DEIN_API_KEY",
+  authDomain: "DEIN_PROJEKT.firebaseapp.com",
+  projectId: "DEIN_PROJEKT",
+  storageBucket: "DEIN_PROJEKT.appspot.com",
+  messagingSenderId: "DEINE_SENDER_ID",
+  appId: "DEINE_APP_ID"
 };
 
 // TODO: Web-App-URL des Google Apps Script (endet auf "/exec"), siehe
 // google-apps-script.gs für Code + Einrichtung. Leer lassen/Platzhalter
 // stehen lassen, um die Google-Sheets-Übertragung vorerst zu deaktivieren.
-const GOOGLE_SHEETS_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbxCcl_HOSmDsKFRPWv6T2H2KNoYQ3N0z8EE2hI58OzYCb5ipMTTXWgxGil8RyazrWCZ/exec";
-
-
+const GOOGLE_SHEETS_WEBHOOK_URL = "DEINE_APPS_SCRIPT_WEB_APP_URL";
 
 const firebaseApp = initializeApp(firebaseConfig);
 const db = getFirestore(firebaseApp);
@@ -802,25 +799,35 @@ function updateVtabBadges() {
   });
 }
 
-// Familienkarte = 2 Erwachsene + 1 bis 3 Kinder. Gezählt wird je Karte 2 Erwachsene plus die tatsächlich angegebenen Kinder.
-function famKinderFuer(prefix, key, qty) {
+// Familienkarte = 2 Erwachsene + 2 oder 3 Kinder (1 Kind zählt wie 2). famKinder["s_rf"] = Anzahl der Karten mit 3 Kindern.
+function famDrei(prefix, key, qty) {
   const v = famKinder[prefix + "_" + key];
-  const wert = Number.isInteger(v) ? v : 2 * qty;
-  return Math.min(3 * qty, Math.max(qty, wert));
+  return Math.min(qty, Math.max(0, Number.isInteger(v) ? v : 0));
 }
+function famKinderFuer(prefix, key, qty) { return 2 * qty + famDrei(prefix, key, qty); } // Kinder insgesamt
 function personenFuer(prefix, p) {
   return p.kategorie === "familien" ? 2 * p.anzahl + famKinderFuer(prefix, p.key, p.anzahl) : p.anzahl * (p.personen || 1);
 }
 function famZeile(prefix, t, qty) {
   if (t.kategorie !== "familien" || !qty) return "";
-  return `<span class="sale-price fam-kinder">2 Erw. + Kinder insgesamt:
-    <input type="text" inputmode="numeric" class="fam-input" data-fam="${prefix}_${t.key}" value="${famKinderFuer(prefix, t.key, qty)}">
-    <small>(1–3 je Karte → ${2 * qty + famKinderFuer(prefix, t.key, qty)} Personen)</small></span>`;
+  const key = prefix + "_" + t.key;
+  const drei = famDrei(prefix, t.key, qty);
+  return `<span class="sale-price fam-kinder">Kinder:
+    <button type="button" class="fam-btn ${drei === 0 ? "active" : ""}" data-fam="${key}" data-kinder="2">2 Kinder</button>
+    <button type="button" class="fam-btn ${drei === qty ? "active" : ""}" data-fam="${key}" data-kinder="3">3 Kinder</button>
+    ${qty > 1 ? `<span class="fam-mix">davon ${drei}× 3 Kinder
+      <button type="button" class="fam-step" data-fam="${key}" data-delta="-1" aria-label="weniger">−</button>
+      <button type="button" class="fam-step" data-fam="${key}" data-delta="1" aria-label="mehr">+</button></span>` : ""}
+    <small>(1 Kind zählt wie 2 · ${2 * qty + famKinderFuer(prefix, t.key, qty)} Personen)</small></span>`;
 }
-document.addEventListener("change", (e) => {
-  const i = e.target.closest && e.target.closest(".fam-input");
-  if (!i) return;
-  famKinder[i.dataset.fam] = Math.max(0, parseInt(i.value, 10) || 0);
+document.addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest(".fam-btn, .fam-step");
+  if (!b) return;
+  const [prefix, ...rest] = b.dataset.fam.split("_");
+  const key = rest.join("_");
+  const qty = (prefix === "o" ? onlineQty : saleQty)[key] || 0;
+  if (b.classList.contains("fam-btn")) famKinder[b.dataset.fam] = b.dataset.kinder === "3" ? qty : 0;
+  else famKinder[b.dataset.fam] = Math.min(qty, Math.max(0, famDrei(prefix, key, qty) + Number(b.dataset.delta)));
   renderSaleList();
   updateRgDisplay();
 });
@@ -2429,7 +2436,8 @@ function selectRes(id, modus) {
       const famKeys = TICKET_TYPES.filter((t) => t.kategorie === "familien" && onlineQty[t.key]).map((t) => t.key);
       if (famKeys.length === 1 && r.kinder != null) {
         const einzelKinder = TICKET_TYPES.filter((t) => t.kategorie === "einzelperson" && /Kind/.test(t.label)).reduce((a, t) => a + (onlineQty[t.key] || 0), 0);
-        famKinder["o_" + famKeys[0]] = Math.max(0, r.kinder - einzelKinder);
+        const famKinderGesamt = Math.max(0, r.kinder - einzelKinder);
+        famKinder["o_" + famKeys[0]] = Math.min(onlineQty[famKeys[0]], Math.max(0, famKinderGesamt - 2 * onlineQty[famKeys[0]]));
       }
       if (Object.keys(onlineQty).length) setVtab("online");
     }
@@ -2484,7 +2492,7 @@ platzBar.addEventListener("click", () => {
 
 
 // Sichtbare Versionsangabe unten auf der Seite (zeigt, ob wirklich die neue Datei geladen wurde)
-const APP_VERSION = "2026-12-16-v24";
+const APP_VERSION = "2026-12-16-v25";
 (function () {
   const v = document.createElement("div");
   v.textContent = "App-Version " + APP_VERSION;
@@ -3136,15 +3144,15 @@ const TUT_LEKTIONEN = {
       { text: () => "Die <b>Familienkarte</b> gilt für <b>2 Erwachsene und 1 bis 3 Kinder</b>. Sie ist günstiger als einzelne Tickets. Wichtig ist, dass du die <b>Zahl der Kinder</b> angibst – danach richtet sich, wie viele Fahrgäste und Sitzplätze gezählt werden." },
       { tab: "fahrkarten", ziel: tutPlusBtn("rf"), check: () => (saleQty.rf || 0) === 1,
         text: () => `Eine Familie mit <b>2 Erwachsenen und 3 Kindern</b> möchte eine Hin- und Rückfahrt. Tippe <b>1× auf das +</b> bei „${tutTicket("rf")}“.${(saleQty.rf || 0) > 1 ? "<br><b>Nur eine Karte – korrigiere mit dem −.</b>" : ""}` },
-      { tab: "fahrkarten", ziel: () => tutQ("#saleList .fam-input"), check: () => (saleQty.rf || 0) === 1 && famKinderFuer("s", "rf", 1) === 3,
-        text: () => "Unter der Karte ist das Feld <b>„Kinder insgesamt“</b> aufgetaucht. Es steht auf 2, weil das der Normalfall ist. Diese Familie hat aber <b>3 Kinder</b>: Trage dort <b>3</b> ein." },
+      { tab: "fahrkarten", ziel: () => tutQ('#saleList .fam-btn[data-kinder="3"]'), check: () => (saleQty.rf || 0) === 1 && famKinderFuer("s", "rf", 1) === 3,
+        text: () => "Unter der Karte sind zwei Knöpfe aufgetaucht: <b>„2 Kinder“</b> und <b>„3 Kinder“</b>. Voreingestellt sind 2 Kinder – das ist der Normalfall, und <b>ein einzelnes Kind zählt auch wie 2</b>. Diese Familie hat aber <b>3 Kinder</b>: Tippe auf <b>„3 Kinder“</b>." },
       { ziel: () => tutQ("#saleList .fam-kinder"),
         text: () => `Die App zählt jetzt <b>5 Personen</b> (2 Erwachsene + 3 Kinder) für die Fahrgastzählung und die Sitzplätze. Der Preis bleibt der Preis einer Familienkarte: <b>${euro(zuZahlenCents())}</b>.` },
       { ziel: () => tutQ(".chip-passend"), check: () => zuZahlenCents() > 0 && rgGegebenCents >= zuZahlenCents(),
         text: () => "Die Familie zahlt <b>passend bar</b>. Tippe unter „Gegeben“ auf <b>„passend“</b>." },
       { ziel: () => rgVerbuchen, check: () => verkaufZaehler > tut.startZaehler,
         text: () => "Tippe auf <b>„Kauf abschließen“</b>." },
-      { text: () => "<b>Geschafft! 🎉</b> Es wurden 5 Fahrgäste gezählt. Bei 4 Personen (2 Erwachsene + 2 Kinder) lässt du einfach die Vorgabe 2 stehen." }
+      { text: () => "<b>Geschafft! 🎉</b> Es wurden 5 Fahrgäste gezählt. Bei 2 Kindern (oder nur 1 Kind) lässt du einfach „2 Kinder“ stehen, dann zählen 4 Personen." }
     ]
   },
   gruppe: {
