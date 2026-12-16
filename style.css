@@ -711,3 +711,14 @@ body.dp-only #viewToggle { display: none; }
 .dp-art-nikolaus .dp-art-badge, .dp-leg-nikolaus { background: #b3261e; }
 .dp-art-sonder .dp-art-badge, .dp-leg-sonder { background: #d97706; }
 .dp-leg-regel { background: #3b7d52; }
+
+/* ---- Verkaufs-Tabs ---- */
+.verkauf-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 14px; }
+.vtab { flex: 1 1 auto; min-width: 84px; padding: 12px 8px; border: 2px solid var(--paper-dark, #d9caa1); border-radius: 10px; background: #fff; color: var(--ink, #201c15); font: inherit; font-weight: 700; font-size: .95rem; cursor: pointer; }
+.vtab.active { background: var(--forest, #263c2b); border-color: var(--forest, #263c2b); color: #f3ecda; }
+.vtab-badge { display: inline-block; min-width: 1.4em; padding: 0 6px; margin-left: 4px; border-radius: 10px; background: var(--brass, #b6883f); color: #fff; font-size: .75rem; line-height: 1.5; }
+
+/* ---- Schulungsmodus ---- */
+.schulung-banner { position: sticky; top: 0; z-index: 50; background: repeating-linear-gradient(45deg, #f5c542, #f5c542 14px, #e6b32a 14px, #e6b32a 28px); color: #3a2a00; text-align: center; font-weight: 800; padding: 8px 12px; font-size: .88rem; border-bottom: 2px solid #8a6a00; }
+.app.schulung-modus { outline: 4px solid #f5c542; outline-offset: -4px; }
+.schulung-btn { border-style: dashed; }

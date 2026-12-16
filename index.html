@@ -73,6 +73,7 @@
         <button type="button" class="toggle-btn" data-standort="neustadt">Neustadt</button>
         <button type="button" class="toggle-btn" data-standort="lambrecht">Lambrecht</button>
         <button type="button" class="toggle-btn" data-standort="elmstein">Elmstein</button>
+        <button type="button" class="toggle-btn schulung-btn" data-standort="schulung">🎓 Schulung</button>
       </div>
       <p class="rg-hint">Jeder Standort hat sein eigenes Kassenbuch, Ticketbestand, Verkaufsbericht und eigene Preise.</p>
     </div>
@@ -116,6 +117,7 @@
 <!-- ===================== HAUPT-APP ===================== -->
 <div id="app" class="app hidden">
 
+  <div id="schulungBanner" class="schulung-banner hidden">🎓 SCHULUNGSMODUS – hier ist alles Übung. Es wird nichts an die Fahrgastzählapp oder an Google Sheets übertragen.</div>
   <header class="topbar">
     <div class="brand">
       <img class="brand-emblem" src="assets/logo.png" alt="Kuckucks-Bähnel" onerror="this.style.display='none'">
@@ -168,46 +170,69 @@
         <div class="panel">
           <div class="platz-bar hidden" id="platzBar"></div>
           <div class="panel-head"><h2>Tickets auswählen</h2></div>
-          <ul class="sale-list" id="saleList"><!-- per JS befüllt --></ul>
-          <div class="sale-total-row">
-            <span>Ticketsumme</span>
-            <span id="saleTotal" class="kb-mono">0,00&nbsp;€</span>
+
+          <div class="verkauf-tabs" id="verkaufTabs">
+            <button type="button" class="vtab active" data-vtab="fahrkarten">Fahrkarten <span class="vtab-badge hidden"></span></button>
+            <button type="button" class="vtab" data-vtab="gruppen">Gruppen <span class="vtab-badge hidden"></span></button>
+            <button type="button" class="vtab" id="vtabOnline" data-vtab="online">Online <span class="vtab-badge hidden"></span></button>
+            <button type="button" class="vtab" data-vtab="sonstiges">Sonstiges <span class="vtab-badge hidden"></span></button>
+            <button type="button" class="vtab" data-vtab="gutscheine">Gutscheine <span class="vtab-badge hidden"></span></button>
           </div>
 
-          <div id="resPanel" class="hidden">
-            <div class="gutschein-head">Angemeldete Gruppen <span class="opt">(aus der Fahrgastzählapp)</span></div>
-            <ul class="sale-list" id="resListe"></ul>
-          </div>
-
-          <div class="gutschein-head">Gruppenfahrkarten <span class="opt">(kein fortlaufender Ticketbestand, freier Einzelpreis)</span></div>
-          <ul class="sale-list" id="gruppenList"><!-- per JS befüllt --></ul>
-          <div class="sale-total-row">
-            <span>+ Gruppenfahrkarten</span>
-            <span id="gruppenSummeVerkauf" class="kb-mono">0,00&nbsp;€</span>
-          </div>
-
-          <div class="gutschein-head">Artikel <span class="opt">(kein Ticket, keine Fahrgastzählung)</span></div>
-          <ul class="sale-list" id="artikelList"><!-- per JS befüllt --></ul>
-          <div class="sale-total-row">
-            <span>+ Artikel</span>
-            <span id="artikelSummeVerkauf" class="kb-mono">0,00&nbsp;€</span>
-          </div>
-
-          <div id="onlineBlock" class="hidden">
-            <div class="gutschein-head">Online-Tickets (pretix) <span class="opt">(schon bezahlt, kein Bargeld – zählen als Fahrgäste und im Ticketbestand)</span></div>
-            <ul class="sale-list" id="onlineList"><!-- per JS befüllt --></ul>
+          <div class="vtab-pane" data-pane="fahrkarten">
+            <ul class="sale-list" id="saleList"><!-- per JS befüllt --></ul>
             <div class="sale-total-row">
-              <span>Online bezahlt (Wert, nichts zu zahlen)</span>
-              <span id="onlineSumme" class="kb-mono">0,00&nbsp;€</span>
+              <span>Ticketsumme</span>
+              <span id="saleTotal" class="kb-mono">0,00&nbsp;€</span>
             </div>
           </div>
 
-          <div class="gutschein-head">Gutscheine eingelöst</div>
-          <ul class="sale-list" id="gutscheinList"><!-- per JS befüllt --></ul>
-          <div class="sale-total-row kb-minus">
-            <span>− Gutscheine eingelöst</span>
-            <span id="gutscheinAbzug" class="kb-mono">0,00&nbsp;€</span>
+          <div class="vtab-pane hidden" data-pane="gruppen">
+            <div id="resPanel" class="hidden">
+              <div class="gutschein-head">Angemeldete Gruppen <span class="opt">(aus der Fahrgastzählapp)</span></div>
+              <ul class="sale-list" id="resListe"></ul>
+            </div>
+            <div class="gutschein-head">Gruppenfahrkarten <span class="opt">(kein fortlaufender Ticketbestand, freier Einzelpreis)</span></div>
+            <ul class="sale-list" id="gruppenList"><!-- per JS befüllt --></ul>
+            <div class="sale-total-row">
+              <span>+ Gruppenfahrkarten</span>
+              <span id="gruppenSummeVerkauf" class="kb-mono">0,00&nbsp;€</span>
+            </div>
           </div>
+
+          <div class="vtab-pane hidden" data-pane="online">
+            <div id="resPanelOnline" class="hidden">
+              <div class="gutschein-head">Angemeldete Online-Bestellungen <span class="opt">(pretix, aus der Fahrgastzählapp)</span></div>
+              <ul class="sale-list" id="resListeOnline"></ul>
+            </div>
+            <div id="onlineBlock" class="hidden">
+              <div class="gutschein-head">Online-Tickets (pretix) <span class="opt">(schon bezahlt, kein Bargeld – zählen als Fahrgäste und im Ticketbestand)</span></div>
+              <ul class="sale-list" id="onlineList"><!-- per JS befüllt --></ul>
+              <div class="sale-total-row">
+                <span>Online bezahlt (Wert, nichts zu zahlen)</span>
+                <span id="onlineSumme" class="kb-mono">0,00&nbsp;€</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="vtab-pane hidden" data-pane="sonstiges">
+            <div class="gutschein-head">Artikel <span class="opt">(kein Ticket, keine Fahrgastzählung)</span></div>
+            <ul class="sale-list" id="artikelList"><!-- per JS befüllt --></ul>
+            <div class="sale-total-row">
+              <span>+ Artikel</span>
+              <span id="artikelSummeVerkauf" class="kb-mono">0,00&nbsp;€</span>
+            </div>
+          </div>
+
+          <div class="vtab-pane hidden" data-pane="gutscheine">
+            <div class="gutschein-head">Gutscheine eingelöst</div>
+            <ul class="sale-list" id="gutscheinList"><!-- per JS befüllt --></ul>
+            <div class="sale-total-row kb-minus">
+              <span>− Gutscheine eingelöst</span>
+              <span id="gutscheinAbzug" class="kb-mono">0,00&nbsp;€</span>
+            </div>
+          </div>
+
           <div class="sale-total-row sale-total-final">
             <span>Zu zahlen</span>
             <span id="zuZahlen" class="kb-mono">0,00&nbsp;€</span>

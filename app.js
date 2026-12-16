@@ -19,20 +19,18 @@ import {
 // Firebase-Konsole -> Projekteinstellungen -> "Meine Apps" -> Web-App
 // ---------------------------------------------------------
 const firebaseConfig = {
-  apiKey: "AIzaSyCpfHTMh8zx2hmcxjF-ayIjW0lFtJcBtSM",
-  authDomain: "kuckuck-fahrkarten.firebaseapp.com",
-  databaseURL: "https://kuckuck-fahrkarten-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "kuckuck-fahrkarten",
-  storageBucket: "kuckuck-fahrkarten.firebasestorage.app",
-  messagingSenderId: "732559401683",
-  appId: "1:732559401683:web:dbfb8ef56c85c73de46a26"
+  apiKey: "DEIN_API_KEY",
+  authDomain: "DEIN_PROJEKT.firebaseapp.com",
+  projectId: "DEIN_PROJEKT",
+  storageBucket: "DEIN_PROJEKT.appspot.com",
+  messagingSenderId: "DEINE_SENDER_ID",
+  appId: "DEINE_APP_ID"
 };
+
 // TODO: Web-App-URL des Google Apps Script (endet auf "/exec"), siehe
 // google-apps-script.gs für Code + Einrichtung. Leer lassen/Platzhalter
 // stehen lassen, um die Google-Sheets-Übertragung vorerst zu deaktivieren.
-const GOOGLE_SHEETS_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbxCcl_HOSmDsKFRPWv6T2H2KNoYQ3N0z8EE2hI58OzYCb5ipMTTXWgxGil8RyazrWCZ/exec";
-
-
+const GOOGLE_SHEETS_WEBHOOK_URL = "DEINE_APPS_SCRIPT_WEB_APP_URL";
 
 const firebaseApp = initializeApp(firebaseConfig);
 const db = getFirestore(firebaseApp);
@@ -47,7 +45,7 @@ onAuthStateChanged(auth, handleAuthState);
 // Konstanten & Hilfsfunktionen
 // ---------------------------------------------------------
 const LS_KEY = "kb_kasse_session_v1";
-const STANDORT_LABEL = { neustadt: "Neustadt", lambrecht: "Lambrecht", elmstein: "Elmstein" };
+const STANDORT_LABEL = { neustadt: "Neustadt", lambrecht: "Lambrecht", elmstein: "Elmstein", schulung: "🎓 Schulung" };
 
 const MUENZEN = [
   { wert: 500, label: "500 €-Schein" },
@@ -270,6 +268,11 @@ const berichtGruppenAuto = el("berichtGruppenAuto");
 const berichtGruppenAutoWert = el("berichtGruppenAutoWert");
 const berichtGruppenStandort = el("berichtGruppenStandort");
 const berichtGesamt = el("berichtGesamt");
+const verkaufTabs = el("verkaufTabs");
+const vtabOnline = el("vtabOnline");
+const resPanelOnline = el("resPanelOnline");
+const resListeOnline = el("resListeOnline");
+const schulungBanner = el("schulungBanner");
 const berichtKarte = el("berichtKarte");
 const berichtOnline = el("berichtOnline");
 const berichtOnlineAuto = el("berichtOnlineAuto");
@@ -505,7 +508,7 @@ async function loadFahrtenListe() {
 }
 
 function renderFahrtList() {
-  if (manuellerModus) { fahrtListField.classList.add("hidden"); return; }
+  if (manuellerModus || selectedStandort === "schulung") { fahrtListField.classList.add("hidden"); return; }
   fahrtListField.classList.remove("hidden");
   if (!fahrtenListe.length) {
     fahrtListEl.innerHTML = `<li class="activity-empty">Noch keine Fahrt in der Fahrgastzählapp angelegt. Andere Tage über „Fahrtag stattdessen manuell eingeben".</li>`;
@@ -543,6 +546,7 @@ function selectRolle(rolle) {
 
 function selectStandort(standort) {
   selectedStandort = standort;
+  fahrtListField.classList.toggle("hidden", standort === "schulung" || manuellerModus);
   standortGroup.querySelectorAll(".toggle-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.standort === standort);
   });
@@ -550,7 +554,7 @@ function selectStandort(standort) {
 }
 
 function updateStartButtonState() {
-  const hasFahrtag = manuellerModus ? !!fahrtagInput.value : !!selectedFahrtId;
+  const hasFahrtag = selectedStandort === "schulung" || (manuellerModus ? !!fahrtagInput.value : !!selectedFahrtId);
   startBtn.disabled = !(hasFahrtag && selectedRolle && selectedStandort);
 }
 
@@ -561,7 +565,10 @@ async function startSession() {
   showSetupError(""); showSetupInfo("");
 
   let fahrtag, fahrtId;
-  if (manuellerModus) {
+  if (selectedStandort === "schulung") {
+    fahrtag = berlinHeute();
+    fahrtId = null; // Schulung: keine Verbindung zur Fahrgastzählapp
+  } else if (manuellerModus) {
     fahrtag = fahrtagInput.value;
     fahrtId = null; // echte "fahrten"-Dokument-ID unbekannt -> keine automatische Zählung möglich
   } else {
@@ -606,6 +613,9 @@ function enterApp() {
   berichtGruppenStandort.textContent = STANDORT_LABEL[session.standort] || session.standort;
   preiseStandort.textContent = STANDORT_LABEL[session.standort] || session.standort;
 
+  schulungBanner.classList.toggle("hidden", !istSchulung());
+  appScreen.classList.toggle("schulung-modus", istSchulung());
+  setVtab("fahrkarten");
   applyRolleZuUI();
 
   const docId = `${session.fahrtag}_${session.standort}`; // Kassenbuch/Bericht/Verkäufe/Gutscheine: eigenes Buch je Fahrtag UND Standort
@@ -684,7 +694,7 @@ tabbar.addEventListener("click", (e) => {
 // PREISE (Einstellungen)
 // ===========================================================
 function subscribePreise() {
-  const ref = doc(db, "einstellungen", `preise-${session.standort}`);
+  const ref = doc(db, "einstellungen", `preise-${istSchulung() ? "neustadt" : session.standort}`); // Schulung nutzt die Neustädter Preise (nur lesen)
   preiseElmsteinGrid.classList.toggle("hidden", session.standort !== "elmstein");
   unsubPreise = onSnapshot(ref, (snap) => {
     if (snap.exists()) {
@@ -718,6 +728,7 @@ function subscribePreise() {
 }
 
 preiseSpeichern.addEventListener("click", async () => {
+  if (istSchulung()) { preiseHinweis.textContent = "Im Schulungsmodus lassen sich keine Preise ändern (es gelten die Preise von Neustadt)."; return; }
   const neu = {
     ea: toCents(preisEA.value), ra: toCents(preisRA.value),
     ek: toCents(preisEK.value), rk: toCents(preisRK.value),
@@ -755,13 +766,42 @@ function artikelTotalCents() {
   return ARTIKEL_TYPES.reduce((sum, a) => sum + (artikelQty[a.key] || 0) * (preise[a.key] || 0), 0);
 }
 
-function onlineAktiv() { return !!session && session.standort === "neustadt"; }
+function istSchulung() { return !!session && session.standort === "schulung"; }
+
+// ---- Tabs im Verkauf-Tab: Fahrkarten / Gruppen / Online / Sonstiges / Gutscheine ----
+let vtab = "fahrkarten";
+function setVtab(name) {
+  vtab = name;
+  verkaufTabs.querySelectorAll(".vtab").forEach((b) => b.classList.toggle("active", b.dataset.vtab === name));
+  document.querySelectorAll("#tab-verkauf .vtab-pane").forEach((p) => p.classList.toggle("hidden", p.dataset.pane !== name));
+}
+verkaufTabs.addEventListener("click", (e) => {
+  const b = e.target.closest(".vtab");
+  if (b) setVtab(b.dataset.vtab);
+});
+function updateVtabBadges() {
+  const sum = (o) => Object.values(o).reduce((a, b) => a + (b || 0), 0);
+  const werte = {
+    fahrkarten: sum(saleQty), gruppen: (gruppenQty.ge || 0) + (gruppenQty.gk || 0),
+    online: onlineAktiv() ? sum(onlineQty) : 0, sonstiges: artikelQty.auf || 0, gutscheine: sum(gutscheinQty)
+  };
+  Object.entries(werte).forEach(([k, n]) => {
+    const badge = verkaufTabs.querySelector(`.vtab[data-vtab="${k}"] .vtab-badge`);
+    if (!badge) return;
+    badge.textContent = n;
+    badge.classList.toggle("hidden", !n);
+  });
+}
+
+function onlineAktiv() { return !!session && (session.standort === "neustadt" || session.standort === "schulung"); }
 function onlineTotalCents() {
   if (!onlineAktiv()) return 0;
   return TICKET_TYPES.reduce((sum, t) => sum + (onlineQty[t.key] || 0) * (preise[t.key] || 0), 0);
 }
 
 function renderOnlineList() {
+  vtabOnline.classList.toggle("hidden", !onlineAktiv());
+  if (!onlineAktiv() && vtab === "online") setVtab("fahrkarten");
   onlineBlock.classList.toggle("hidden", !onlineAktiv());
   if (!onlineAktiv()) return;
   onlineListEl.innerHTML = TICKET_TYPES.map((t) => {
@@ -988,6 +1028,7 @@ function setZahlweise(neu) {
 }
 
 function updateRgDisplay() {
+  updateVtabBadges();
   saleTotalEl.textContent = euro(saleTotalCents());
   gruppenSummeVerkaufEl.textContent = euro(gruppenTotalCents());
   artikelSummeVerkaufEl.textContent = euro(artikelTotalCents());
@@ -1059,7 +1100,7 @@ rgSchnellwahl.addEventListener("click", (e) => {
 rgReset.addEventListener("click", () => {
   gewaehlteRes = null; renderResPanel();
   saleQty = {}; gruppenQty = { ge: 0, gk: 0 }; gruppenPreis = { ge: 0, gk: 0 };
-  artikelQty = { auf: 0 }; onlineQty = {};
+  artikelQty = { auf: 0 }; onlineQty = {}; setVtab("fahrkarten");
   gutscheinQty = { familie: 0, einzelperson: 0 }; rgGegebenCents = 0;
   rgVerbuchenHint.textContent = "";
   renderSaleList();
@@ -1287,7 +1328,7 @@ rgVerbuchen.addEventListener("click", async () => {
         ? hint + " ACHTUNG: Fahrgastzählung/Reservierung nicht vollständig (" + zaehlFehler.message + ") – bitte in der Fahrgastzählapp prüfen."
         : hint + " Fahrgäste wurden automatisch gezählt.";
     } else {
-      rgVerbuchenHint.textContent = hint + " Achtung: Für diesen Fahrtag läuft noch keine Zählung in der Fahrgastzählapp – Fahrgastzahlen wurden nicht aktualisiert.";
+      rgVerbuchenHint.textContent = istSchulung() ? hint + " Schulung: Es wurde nichts an die Fahrgastzählapp übertragen." : hint + " Achtung: Für diesen Fahrtag läuft noch keine Zählung in der Fahrgastzählapp – Fahrgastzahlen wurden nicht aktualisiert.";
     }
 
     // Alles, was ein späteres "Stornieren" braucht, um Verkauf, Gutscheine
@@ -1308,9 +1349,12 @@ rgVerbuchen.addEventListener("click", async () => {
     };
     await bucheKassenbuch(istBar ? "einzahlung" : "kartenzahlung", zuZahlen, grund, verkaufDetails);
 
+    if (istSchulung() && gewRes && ((gewResModus === "gruppe" && gruppenPosten.length) || (gewResModus === "online" && onlinePosten.length))) {
+      reservierungen = reservierungen.filter((r) => r.id !== gewRes.id); // Demo-Reservierung ist "angekommen"
+    }
     gewaehlteRes = null; renderResPanel();
     saleQty = {}; gruppenQty = { ge: 0, gk: 0 }; gruppenPreis = { ge: 0, gk: 0 };
-    artikelQty = { auf: 0 }; onlineQty = {};
+    artikelQty = { auf: 0 }; onlineQty = {}; setVtab("fahrkarten");
     gutscheinQty = { familie: 0, einzelperson: 0 }; rgGegebenCents = 0;
     renderSaleList();
     updateRgDisplay();
@@ -1784,6 +1828,7 @@ function buildBerichtPayload() {
 }
 
 berichtSheetsBtn.addEventListener("click", async () => {
+  if (istSchulung()) { berichtHinweis.textContent = "Schulung: Es wird nichts an Google Sheets gesendet."; return; }
   if (!GOOGLE_SHEETS_WEBHOOK_URL || GOOGLE_SHEETS_WEBHOOK_URL.indexOf("DEINE_") === 0) {
     berichtHinweis.textContent = "Bitte zuerst GOOGLE_SHEETS_WEBHOOK_URL in app.js eintragen (siehe google-apps-script.gs).";
     return;
@@ -2042,7 +2087,7 @@ function pruefeTagesende() {
 }
 
 async function erstelleTagesabschluss() {
-  if (tagesabschlussLaeuft) return;
+  if (tagesabschlussLaeuft || istSchulung()) return;
   tagesabschlussLaeuft = true;
   try {
     const id = `${session.fahrtag}_${session.standort}`;
@@ -2280,7 +2325,22 @@ function renderPlatzBar() {
 }
 
 function subscribeReservierungen() {
-  if (!fahrtRef) { resPanel.classList.add("hidden"); return; }
+  if (!fahrtRef) {
+    if (istSchulung()) {
+      // Schulung: Demo-Reservierungen, nur lokal – es wird nichts gelesen oder geschrieben
+      reservierungen = [
+        { id: "demo-g1", name: "Schulklasse 4b (Demo)", anzahl: 25, erwachsene: 3, kinder: 22, art: "gruppe", daten: { name: "Schulklasse 4b (Demo)", anzahl: 25 } },
+        { id: "demo-g2", name: "Kegelclub Edelweiß (Demo)", anzahl: 12, erwachsene: 12, kinder: 0, art: "gruppe", daten: { name: "Kegelclub Edelweiß (Demo)", anzahl: 12 } },
+        { id: "demo-o1", name: "pretix #A1B2C (Demo)", anzahl: 4, erwachsene: 2, kinder: 2, art: "online", daten: { name: "pretix #A1B2C (Demo)", anzahl: 4 } },
+        { id: "demo-o2", name: "pretix #D3E4F (Demo)", anzahl: 3, erwachsene: 2, kinder: 1, art: "online", daten: { name: "pretix #D3E4F (Demo)", anzahl: 3 } }
+      ];
+      gewaehlteRes = null;
+      renderResPanel();
+    } else {
+      resPanel.classList.add("hidden"); resPanelOnline.classList.add("hidden");
+    }
+    return;
+  }
   unsubEreig = onSnapshot(collection(fahrtRef, "ereignisse"), (snap) => {
     lambrechtGezaehlt = snap.docs.reduce((sum, d) => {
       const x = d.data();
@@ -2292,7 +2352,7 @@ function subscribeReservierungen() {
   unsubRes = onSnapshot(collection(fahrtRef, "reservierungen"), (snap) => {
     reservierungen = snap.docs.map((d) => {
       const x = d.data();
-      return { id: d.id, name: x.name || "Gruppe", anzahl: x.anzahl || 0,
+      return { id: d.id, name: x.name || "Gruppe", anzahl: x.anzahl || 0, art: x.art === "online" ? "online" : "gruppe",
         erwachsene: Number.isInteger(x.erwachsene) ? x.erwachsene : null,
         kinder: Number.isInteger(x.kinder) ? x.kinder : null, daten: x };
     });
@@ -2303,45 +2363,48 @@ function subscribeReservierungen() {
   }, () => {});
 }
 
+function selectRes(id, modus) {
+  const r = reservierungen.find((x) => x.id === id);
+  if (!r) return;
+  if (gewaehlteRes && gewaehlteRes.id === r.id) {
+    gewaehlteRes = null;
+    if (resModus === "gruppe") gruppenQty = { ge: 0, gk: 0 };
+  } else {
+    gewaehlteRes = r; resModus = modus;
+    if (modus === "gruppe") {
+      const kinder = r.kinder != null ? r.kinder : 0;
+      const erw = r.erwachsene != null ? r.erwachsene : Math.max(0, r.anzahl - kinder);
+      gruppenQty = { ge: erw, gk: kinder };
+    } else {
+      gruppenQty = { ge: 0, gk: 0 };
+    }
+  }
+  renderResPanel();
+  renderSaleList();
+  updateRgDisplay();
+}
+
 function renderResPanel() {
-  resPanel.classList.toggle("hidden", !fahrtRef || (!reservierungen.length && !gewaehlteRes));
-  resListe.innerHTML = reservierungen.map((r) => {
+  const verfuegbar = !!fahrtRef || istSchulung();
+  resPanel.classList.toggle("hidden", !verfuegbar);
+  resPanelOnline.classList.toggle("hidden", !verfuegbar || !onlineAktiv());
+  const zeile = (r) => {
     const aufteilung = (r.erwachsene != null || r.kinder != null) ? ` (${r.erwachsene || 0} Erw. / ${r.kinder || 0} Kinder)` : "";
     const gew = gewaehlteRes && gewaehlteRes.id === r.id;
     return `<li class="sale-row res-row${gew ? " res-gewaehlt" : ""}">
       <div><span class="sale-name">${escapeHtml(r.name)}</span>
       <span class="sale-price">angemeldet: ${r.anzahl} Personen${aufteilung}</span></div>
-      <button type="button" class="btn ${gew ? "btn-ghost" : "btn-brass"} btn-small" data-res="${r.id}">${gew ? "Abwählen" : "Gruppe"}</button>
-      ${!gew && onlineAktiv() ? `<button type="button" class="btn btn-ghost btn-small" data-res-online="${r.id}">Online</button>` : ""}
+      <button type="button" class="btn ${gew ? "btn-ghost" : "btn-brass"} btn-small" data-res="${r.id}">${gew ? "Abwählen" : "Auswählen"}</button>
     </li>`;
-  }).join("") + (gewaehlteRes && resModus === "online" ? `<li class="rg-hint">Online-Reservierung: Tickets unten bei „Online-Tickets (pretix)“ eintragen. Beim Abschluss wird die Reservierung als angekommen abgehakt und die Plätze als besetzt gezählt.</li>` : gewaehlteRes ? `<li class="rg-hint">Tatsächliche Anzahl unten bei „Gruppe Erwachsene“ / „Gruppe Kind“ anpassen und den Einzelpreis eintragen. Beim Abschluss wird die Gruppe in der Fahrgastzählapp als angekommen abgehakt und mit der tatsächlichen Zahl gezählt.</li>` : "");
-  resListe.querySelectorAll("button[data-res-online]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const r = reservierungen.find((x) => x.id === btn.dataset.resOnline);
-      if (!r) return;
-      gewaehlteRes = r; resModus = "online";
-      gruppenQty = { ge: 0, gk: 0 };
-      renderResPanel(); renderSaleList(); updateRgDisplay();
-    });
-  });
-  resListe.querySelectorAll("button[data-res]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const r = reservierungen.find((x) => x.id === btn.dataset.res);
-      if (!r) return;
-      if (gewaehlteRes && gewaehlteRes.id === r.id) {
-        gewaehlteRes = null;
-        if (resModus === "gruppe") gruppenQty = { ge: 0, gk: 0 };
-      } else {
-        gewaehlteRes = r; resModus = "gruppe";
-        const kinder = r.kinder != null ? r.kinder : 0;
-        const erw = r.erwachsene != null ? r.erwachsene : Math.max(0, r.anzahl - kinder);
-        gruppenQty = { ge: erw, gk: kinder };
-      }
-      renderResPanel();
-      renderSaleList();
-      updateRgDisplay();
-    });
-  });
+  };
+  const gruppen = reservierungen.filter((r) => r.art !== "online");
+  const online = reservierungen.filter((r) => r.art === "online");
+  resListe.innerHTML = (gruppen.length ? gruppen.map(zeile).join("") : '<li class="activity-empty">Keine Gruppen angemeldet.</li>')
+    + (gewaehlteRes && resModus === "gruppe" ? `<li class="rg-hint">Tatsächliche Anzahl unten bei „Gruppe Erwachsene“ / „Gruppe Kind“ anpassen und den Einzelpreis eintragen. Beim Abschluss wird die Gruppe in der Fahrgastzählapp als angekommen abgehakt und mit der tatsächlichen Zahl gezählt.</li>` : "");
+  resListeOnline.innerHTML = (online.length ? online.map(zeile).join("") : '<li class="activity-empty">Keine Online-Bestellungen angemeldet.</li>')
+    + (gewaehlteRes && resModus === "online" ? `<li class="rg-hint">Tickets unten bei „Online-Tickets (pretix)“ eintragen. Beim Abschluss wird die Bestellung als angekommen abgehakt und die Plätze als besetzt gezählt.</li>` : "");
+  resListe.querySelectorAll("button[data-res]").forEach((btn) => btn.addEventListener("click", () => selectRes(btn.dataset.res, "gruppe")));
+  resListeOnline.querySelectorAll("button[data-res]").forEach((btn) => btn.addEventListener("click", () => selectRes(btn.dataset.res, "online")));
 }
 
 
@@ -2365,7 +2428,7 @@ platzBar.addEventListener("click", () => {
 
 
 // Sichtbare Versionsangabe unten auf der Seite (zeigt, ob wirklich die neue Datei geladen wurde)
-const APP_VERSION = "2026-12-14-v16";
+const APP_VERSION = "2026-12-16-v17";
 (function () {
   const v = document.createElement("div");
   v.textContent = "App-Version " + APP_VERSION;
@@ -2434,7 +2497,7 @@ const DP_ZUG_NAME = { d3: "D3", d4: "D4", d5: "D5", d6: "D6", sonderzug: "Sonder
 
 function starteDienstplan() {
   stoppeDienstplan();
-  dpStandort = (session && session.standort) || dpStandort || "neustadt";
+  dpStandort = (session && session.standort && session.standort !== "schulung" && session.standort) || dpStandort || "neustadt";
   dpStandortGroup.querySelectorAll(".toggle-btn").forEach((b) => b.classList.toggle("active", b.dataset.standort === dpStandort));
   const heute = berlinHeute().slice(0, 7) + "-01"; // ab Monatsanfang, damit der laufende Monat komplett sichtbar ist
   if (!dpMonat) dpMonat = berlinHeute().slice(0, 7);
@@ -2892,6 +2955,6 @@ dienstplanOeffnenBtn.addEventListener("click", async () => {
   document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === "tab-dienstplan"));
   tabbar.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === "dienstplan"));
   setConnStatus("online");
-  dpStandort = selectedStandort || dpStandort || "neustadt";
+  dpStandort = (selectedStandort !== "schulung" && selectedStandort) || dpStandort || "neustadt";
   starteDienstplan();
 });
