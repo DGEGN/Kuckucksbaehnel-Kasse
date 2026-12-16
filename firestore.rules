@@ -205,7 +205,7 @@ service cloud.firestore {
         // Bearbeiten (Name / abweichende Personenzahl / Aufteilung)
         allow update: if istBearbeiter()
           && !istFahrtArchiviert(fahrtId)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'anzahl', 'erwachsene', 'kinder', 'art'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'anzahl', 'erwachsene', 'kinder', 'art', 'tickets'])
           && request.resource.data.name is string
           && request.resource.data.name.size() > 0
           && request.resource.data.anzahl is int

@@ -19,21 +19,18 @@ import {
 // Firebase-Konsole -> Projekteinstellungen -> "Meine Apps" -> Web-App
 // ---------------------------------------------------------
 const firebaseConfig = {
-  apiKey: "AIzaSyCpfHTMh8zx2hmcxjF-ayIjW0lFtJcBtSM",
-  authDomain: "kuckuck-fahrkarten.firebaseapp.com",
-  databaseURL: "https://kuckuck-fahrkarten-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "kuckuck-fahrkarten",
-  storageBucket: "kuckuck-fahrkarten.firebasestorage.app",
-  messagingSenderId: "732559401683",
-  appId: "1:732559401683:web:dbfb8ef56c85c73de46a26"
+  apiKey: "DEIN_API_KEY",
+  authDomain: "DEIN_PROJEKT.firebaseapp.com",
+  projectId: "DEIN_PROJEKT",
+  storageBucket: "DEIN_PROJEKT.appspot.com",
+  messagingSenderId: "DEINE_SENDER_ID",
+  appId: "DEINE_APP_ID"
 };
 
 // TODO: Web-App-URL des Google Apps Script (endet auf "/exec"), siehe
 // google-apps-script.gs für Code + Einrichtung. Leer lassen/Platzhalter
 // stehen lassen, um die Google-Sheets-Übertragung vorerst zu deaktivieren.
-const GOOGLE_SHEETS_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbxCcl_HOSmDsKFRPWv6T2H2KNoYQ3N0z8EE2hI58OzYCb5ipMTTXWgxGil8RyazrWCZ/exec";
-
-
+const GOOGLE_SHEETS_WEBHOOK_URL = "DEINE_APPS_SCRIPT_WEB_APP_URL";
 
 const firebaseApp = initializeApp(firebaseConfig);
 const db = getFirestore(firebaseApp);
@@ -2334,8 +2331,8 @@ function subscribeReservierungen() {
       reservierungen = [
         { id: "demo-g1", name: "Schulklasse 4b (Demo)", anzahl: 25, erwachsene: 3, kinder: 22, art: "gruppe", daten: { name: "Schulklasse 4b (Demo)", anzahl: 25 } },
         { id: "demo-g2", name: "Kegelclub Edelweiß (Demo)", anzahl: 12, erwachsene: 12, kinder: 0, art: "gruppe", daten: { name: "Kegelclub Edelweiß (Demo)", anzahl: 12 } },
-        { id: "demo-o1", name: "pretix #A1B2C (Demo)", anzahl: 4, erwachsene: 2, kinder: 2, art: "online", daten: { name: "pretix #A1B2C (Demo)", anzahl: 4 } },
-        { id: "demo-o2", name: "pretix #D3E4F (Demo)", anzahl: 3, erwachsene: 2, kinder: 1, art: "online", daten: { name: "pretix #D3E4F (Demo)", anzahl: 3 } }
+        { id: "demo-o1", name: "pretix #A1B2C (Demo)", anzahl: 4, erwachsene: 2, kinder: 2, art: "online", tickets: { ra: 2, rk: 2 }, daten: { name: "pretix #A1B2C (Demo)", anzahl: 4 } },
+        { id: "demo-o2", name: "pretix #D3E4F (Demo)", anzahl: 3, erwachsene: 2, kinder: 1, art: "online", tickets: { ra: 2, ek: 1 }, daten: { name: "pretix #D3E4F (Demo)", anzahl: 3 } }
       ];
       gewaehlteRes = null;
       renderResPanel();
@@ -2355,7 +2352,7 @@ function subscribeReservierungen() {
   unsubRes = onSnapshot(collection(fahrtRef, "reservierungen"), (snap) => {
     reservierungen = snap.docs.map((d) => {
       const x = d.data();
-      return { id: d.id, name: x.name || "Gruppe", anzahl: x.anzahl || 0, art: x.art === "online" ? "online" : "gruppe",
+      return { id: d.id, name: x.name || "Gruppe", anzahl: x.anzahl || 0, art: x.art === "online" ? "online" : "gruppe", tickets: leseTickets(x.tickets),
         erwachsene: Number.isInteger(x.erwachsene) ? x.erwachsene : null,
         kinder: Number.isInteger(x.kinder) ? x.kinder : null, daten: x };
     });
@@ -2366,12 +2363,24 @@ function subscribeReservierungen() {
   }, () => {});
 }
 
+// Gebuchte Ticketarten einer (pretix-)Reservierung: { ra: 2, rk: 1, … } – nur bekannte Schlüssel, ganze Zahlen > 0
+function leseTickets(t) {
+  const out = {};
+  if (t && typeof t === "object") {
+    TICKET_TYPES.forEach((tt) => { if (Number.isInteger(t[tt.key]) && t[tt.key] > 0) out[tt.key] = t[tt.key]; });
+  }
+  return out;
+}
+function ticketsText(t) {
+  return TICKET_TYPES.filter((tt) => t && t[tt.key]).map((tt) => `${t[tt.key]}× ${tt.label}`).join(", ");
+}
+
 function selectRes(id, modus) {
   const r = reservierungen.find((x) => x.id === id);
   if (!r) return;
   if (gewaehlteRes && gewaehlteRes.id === r.id) {
     gewaehlteRes = null;
-    if (resModus === "gruppe") gruppenQty = { ge: 0, gk: 0 };
+    if (resModus === "gruppe") gruppenQty = { ge: 0, gk: 0 }; else onlineQty = {};
   } else {
     gewaehlteRes = r; resModus = modus;
     if (modus === "gruppe") {
@@ -2380,9 +2389,12 @@ function selectRes(id, modus) {
       gruppenQty = { ge: erw, gk: kinder };
     } else {
       gruppenQty = { ge: 0, gk: 0 };
+      onlineQty = { ...(r.tickets || {}) }; // gebuchte Ticketarten automatisch übernehmen
+      if (Object.keys(onlineQty).length) setVtab("online");
     }
   }
   renderResPanel();
+  renderOnlineList();
   renderSaleList();
   updateRgDisplay();
 }
@@ -2396,7 +2408,7 @@ function renderResPanel() {
     const gew = gewaehlteRes && gewaehlteRes.id === r.id;
     return `<li class="sale-row res-row${gew ? " res-gewaehlt" : ""}">
       <div><span class="sale-name">${escapeHtml(r.name)}</span>
-      <span class="sale-price">angemeldet: ${r.anzahl} Personen${aufteilung}</span></div>
+      <span class="sale-price">angemeldet: ${r.anzahl} Personen${aufteilung}${r.tickets && Object.keys(r.tickets).length ? " · " + escapeHtml(ticketsText(r.tickets)) : ""}</span></div>
       <button type="button" class="btn ${gew ? "btn-ghost" : "btn-brass"} btn-small" data-res="${r.id}">${gew ? "Abwählen" : "Auswählen"}</button>
     </li>`;
   };
@@ -2431,7 +2443,7 @@ platzBar.addEventListener("click", () => {
 
 
 // Sichtbare Versionsangabe unten auf der Seite (zeigt, ob wirklich die neue Datei geladen wurde)
-const APP_VERSION = "2026-12-16-v17";
+const APP_VERSION = "2026-12-16-v18";
 (function () {
   const v = document.createElement("div");
   v.textContent = "App-Version " + APP_VERSION;
