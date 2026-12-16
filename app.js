@@ -19,21 +19,18 @@ import {
 // Firebase-Konsole -> Projekteinstellungen -> "Meine Apps" -> Web-App
 // ---------------------------------------------------------
 const firebaseConfig = {
-  apiKey: "AIzaSyCpfHTMh8zx2hmcxjF-ayIjW0lFtJcBtSM",
-  authDomain: "kuckuck-fahrkarten.firebaseapp.com",
-  databaseURL: "https://kuckuck-fahrkarten-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "kuckuck-fahrkarten",
-  storageBucket: "kuckuck-fahrkarten.firebasestorage.app",
-  messagingSenderId: "732559401683",
-  appId: "1:732559401683:web:dbfb8ef56c85c73de46a26"
+  apiKey: "DEIN_API_KEY",
+  authDomain: "DEIN_PROJEKT.firebaseapp.com",
+  projectId: "DEIN_PROJEKT",
+  storageBucket: "DEIN_PROJEKT.appspot.com",
+  messagingSenderId: "DEINE_SENDER_ID",
+  appId: "DEINE_APP_ID"
 };
 
 // TODO: Web-App-URL des Google Apps Script (endet auf "/exec"), siehe
 // google-apps-script.gs für Code + Einrichtung. Leer lassen/Platzhalter
 // stehen lassen, um die Google-Sheets-Übertragung vorerst zu deaktivieren.
-const GOOGLE_SHEETS_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbxCcl_HOSmDsKFRPWv6T2H2KNoYQ3N0z8EE2hI58OzYCb5ipMTTXWgxGil8RyazrWCZ/exec";
-
-
+const GOOGLE_SHEETS_WEBHOOK_URL = "DEINE_APPS_SCRIPT_WEB_APP_URL";
 
 const firebaseApp = initializeApp(firebaseConfig);
 const db = getFirestore(firebaseApp);
@@ -2495,7 +2492,7 @@ platzBar.addEventListener("click", () => {
 
 
 // Sichtbare Versionsangabe unten auf der Seite (zeigt, ob wirklich die neue Datei geladen wurde)
-const APP_VERSION = "2026-12-16-v26";
+const APP_VERSION = "2026-12-16-v27";
 (function () {
   const v = document.createElement("div");
   v.textContent = "App-Version " + APP_VERSION;
@@ -3057,7 +3054,7 @@ const TUT_LEKTIONEN = {
     schritte: [
       { text: () => "Willkommen! Hier übst du einen <b>normalen Verkauf am Schalter</b> – ohne echtes Geld. Nichts, was du hier machst, landet im echten Kassenbuch.<br><br>Der Ablauf ist immer gleich: <b>1.</b> Tickets wählen · <b>2.</b> Geld vom Kunden nehmen · <b>3.</b> Rückgeld herausgeben · <b>4.</b> Kauf abschließen." },
       { tab: "fahrkarten", ziel: tutPlusBtn("ra"), check: () => (saleQty.ra || 0) === 3,
-        text: () => `Eine Besuchergruppe möchte fahren: <b>3 Erwachsene und 1 Kind</b>, jeweils <b>Hin- und Rückfahrt</b>. (Für 2 Erwachsene mit Kindern gäbe es die Familienkarte – das üben wir in Lektion 4.)<br><br>Im Tab „Fahrkarten“ stehen alle Ticketarten. Tippe <b>3× auf das +</b> bei „${tutTicket("ra")}“.${(saleQty.ra || 0) > 3 ? "<br><b>Zu viele – korrigiere mit dem −.</b>" : ""}` },
+        text: () => `Eine Besuchergruppe möchte fahren: <b>3 Erwachsene und 1 Kind</b>, jeweils <b>Hin- und Rückfahrt</b>. (Für 2 Erwachsene mit Kindern gäbe es die Familienkarte – das üben wir in Lektion 5.)<br><br>Im Tab „Fahrkarten“ stehen alle Ticketarten. Tippe <b>3× auf das +</b> bei „${tutTicket("ra")}“.${(saleQty.ra || 0) > 3 ? "<br><b>Zu viele – korrigiere mit dem −.</b>" : ""}` },
       { tab: "fahrkarten", ziel: tutPlusBtn("rk"), check: () => (saleQty.ra || 0) === 3 && (saleQty.rk || 0) === 1,
         text: () => `Gut! Jetzt das Kind: Tippe <b>1× auf das +</b> bei „${tutTicket("rk")}“.${(saleQty.rk || 0) > 1 ? "<br><b>Zu viele – korrigiere mit dem −.</b>" : ""}` },
       { ziel: () => tutQ(`#tab-verkauf .chip[data-val="${tutGegeben().val}"]`), check: () => rgGegebenCents >= zuZahlenCents() && zuZahlenCents() > 0 && (tutGegeben().cents == null || rgGegebenCents === tutGegeben().cents),
@@ -3066,7 +3063,7 @@ const TUT_LEKTIONEN = {
         text: () => `Jetzt zeigt dir die App das <b>Rückgeld: ${euro(Math.max(0, rgGegebenCents - zuZahlenCents()))}</b> und darunter, <b>welche Scheine und Münzen</b> du herausgeben sollst (günstigste Stückelung).<br><br>Gib dem Kunden das Rückgeld und zähle es vor.` },
       { ziel: () => rgVerbuchen, check: () => verkaufZaehler > tut.startZaehler,
         text: () => "Alles erledigt? Dann tippe auf <b>„Kauf abschließen“</b>. Erst damit wird der Verkauf gebucht – im Kassenbuch, im Verkaufsbericht und bei den Fahrgästen." },
-      { text: () => "<b>Geschafft! 🎉</b> Der Verkauf steht jetzt im Tab <b>Kassenbuch</b> (nur in der Schulung). Hast du dich mal vertippt, kannst du dort die Buchung mit <b>„Stornieren“</b> rückgängig machen.<br><br>Als Nächstes: Lektion 2 (Online-Ticket) oder 3 (Gruppe)." }
+      { text: () => "<b>Geschafft! 🎉</b> Der Verkauf steht jetzt im Tab <b>Kassenbuch</b> (nur in der Schulung). Hast du dich mal vertippt, kannst du dort die Buchung mit <b>„Stornieren“</b> rückgängig machen.<br><br>Als Nächstes: Lektion 3 (Online-Ticket) oder 4 (Gruppe)." }
     ]
   },
   online: {
@@ -3194,9 +3191,13 @@ const TUT_DIENSTBEGINN = [
   { ziel: tutTabBtn("verkauf"), check: tutTabAktiv("verkauf"),
     text: () => "Jetzt ist die Kasse bereit. Wechsle zurück in den Tab <b>„Verkauf“</b>." }
 ];
-["bar", "online", "gruppe", "familie", "karte", "storno"].forEach((id) => {
-  TUT_LEKTIONEN[id].schritte = TUT_DIENSTBEGINN.concat(TUT_LEKTIONEN[id].schritte);
-});
+// Eigene Lektion 1: Dienstbeginn (ohne "schon erledigt"-Überspringen, damit man alles durchläuft)
+TUT_LEKTIONEN.start = {
+  titel: "Dienstbeginn",
+  schritte: TUT_DIENSTBEGINN.map((st) => { const k = { ...st }; delete k.schon; return k; }).concat([
+    { text: () => "<b>Geschafft! 🎉</b> Anfangsbestand und Fahrkartennummern sind eingetragen – genau so beginnst du jeden echten Dienst. Jetzt kann verkauft werden. Weiter mit <b>Lektion 2 (Barverkauf)</b>." }
+  ])
+};
 
 function tutStarten(id) {
   if (!istSchulung() || !TUT_LEKTIONEN[id]) return;
