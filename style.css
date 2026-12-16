@@ -744,3 +744,5 @@ body.dp-only #viewToggle { display: none; }
 .fam-btn.active { background: var(--forest, #263c2b); border-color: var(--forest, #263c2b); color: #f3ecda; }
 .fam-step { padding: 5px 12px; }
 .fam-mix { display: inline-block; margin-left: 6px; }
+
+.schulung-reset { margin-left: 10px; padding: 4px 12px; border: 2px solid #8a6a00; border-radius: 16px; background: #fff8dc; color: #3a2a00; font: inherit; font-size: .8rem; font-weight: 800; cursor: pointer; }

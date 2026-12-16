@@ -19,21 +19,18 @@ import {
 // Firebase-Konsole -> Projekteinstellungen -> "Meine Apps" -> Web-App
 // ---------------------------------------------------------
 const firebaseConfig = {
-  apiKey: "AIzaSyCpfHTMh8zx2hmcxjF-ayIjW0lFtJcBtSM",
-  authDomain: "kuckuck-fahrkarten.firebaseapp.com",
-  databaseURL: "https://kuckuck-fahrkarten-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "kuckuck-fahrkarten",
-  storageBucket: "kuckuck-fahrkarten.firebasestorage.app",
-  messagingSenderId: "732559401683",
-  appId: "1:732559401683:web:dbfb8ef56c85c73de46a26"
+  apiKey: "DEIN_API_KEY",
+  authDomain: "DEIN_PROJEKT.firebaseapp.com",
+  projectId: "DEIN_PROJEKT",
+  storageBucket: "DEIN_PROJEKT.appspot.com",
+  messagingSenderId: "DEINE_SENDER_ID",
+  appId: "DEINE_APP_ID"
 };
 
 // TODO: Web-App-URL des Google Apps Script (endet auf "/exec"), siehe
 // google-apps-script.gs für Code + Einrichtung. Leer lassen/Platzhalter
 // stehen lassen, um die Google-Sheets-Übertragung vorerst zu deaktivieren.
-const GOOGLE_SHEETS_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbxCcl_HOSmDsKFRPWv6T2H2KNoYQ3N0z8EE2hI58OzYCb5ipMTTXWgxGil8RyazrWCZ/exec";
-
-
+const GOOGLE_SHEETS_WEBHOOK_URL = "DEINE_APPS_SCRIPT_WEB_APP_URL";
 
 const firebaseApp = initializeApp(firebaseConfig);
 const db = getFirestore(firebaseApp);
@@ -48,7 +45,24 @@ onAuthStateChanged(auth, handleAuthState);
 // Konstanten & Hilfsfunktionen
 // ---------------------------------------------------------
 const LS_KEY = "kb_kasse_session_v1";
-const STANDORT_LABEL = { neustadt: "Neustadt", lambrecht: "Lambrecht", elmstein: "Elmstein", schulung: "🎓 Schulung" };
+const STANDORT_LABEL_BASIS = { neustadt: "Neustadt", lambrecht: "Lambrecht", elmstein: "Elmstein", schulung: "🎓 Schulung" };
+// Schulungs-Standorte heißen "schulung" + Zufallskennung (je Zurücksetzen ein neuer, leerer Übungsbereich) -> alle zeigen "Schulung"
+const STANDORT_LABEL = new Proxy(STANDORT_LABEL_BASIS, {
+  get: (t, k) => (typeof k === "string" && k.startsWith("schulung")) ? t.schulung : t[k]
+});
+const LS_SCHULUNG = "kb_schulung_id_v1";
+const basisStandort = (st) => (typeof st === "string" && st.startsWith("schulung")) ? "schulung" : st;
+function schulungId() {
+  let id = null;
+  try { id = localStorage.getItem(LS_SCHULUNG); } catch (e) { /* ignorieren */ }
+  if (!id) id = neueSchulungId();
+  return id;
+}
+function neueSchulungId() {
+  const id = "schulung" + Math.random().toString(36).replace(/[^a-z0-9]/g, "").slice(0, 5);
+  try { localStorage.setItem(LS_SCHULUNG, id); } catch (e) { /* ignorieren */ }
+  return id;
+}
 
 const MUENZEN = [
   { wert: 500, label: "500 €-Schein" },
@@ -455,7 +469,7 @@ function initSetupScreen() {
   try { saved = JSON.parse(localStorage.getItem(LS_KEY) || "null"); } catch (e) { /* ignore */ }
   if (saved?.kasse) kasseInput.value = saved.kasse;
   if (saved?.rolle) selectRolle(saved.rolle);
-  if (saved?.standort) selectStandort(saved.standort);
+  if (saved?.standort) selectStandort(basisStandort(saved.standort));
 
   rolleGroup.querySelectorAll(".toggle-btn").forEach((btn) => {
     btn.addEventListener("click", () => selectRolle(btn.dataset.rolle));
@@ -593,7 +607,7 @@ async function startSession() {
 
   try {
     await authReady;
-    session = { fahrtag, fahrtId, kasse, rolle: selectedRolle, standort: selectedStandort };
+    session = { fahrtag, fahrtId, kasse, rolle: selectedRolle, standort: selectedStandort === "schulung" ? schulungId() : selectedStandort };
     localStorage.setItem(LS_KEY, JSON.stringify(session));
     enterApp();
   } catch (err) {
@@ -680,7 +694,7 @@ function leaveApp() {
   fahrtagInput.value = session?.fahrtag || todayISO();
   if (session?.fahrtId) { selectedFahrtId = session.fahrtId; renderFahrtList(); updateStartButtonState(); }
   if (session?.rolle) selectRolle(session.rolle);
-  if (session?.standort) selectStandort(session.standort);
+  if (session?.standort) selectStandort(basisStandort(session.standort));
   kasseInput.value = session?.kasse || "";
 }
 
@@ -775,7 +789,7 @@ function artikelTotalCents() {
   return ARTIKEL_TYPES.reduce((sum, a) => sum + (artikelQty[a.key] || 0) * (preise[a.key] || 0), 0);
 }
 
-function istSchulung() { return !!session && session.standort === "schulung"; }
+function istSchulung() { return !!session && typeof session.standort === "string" && session.standort.startsWith("schulung"); }
 
 // ---- Tabs im Verkauf-Tab: Fahrkarten / Gruppen / Online / Sonstiges / Gutscheine ----
 let vtab = "fahrkarten";
@@ -835,7 +849,7 @@ document.addEventListener("click", (e) => {
   updateRgDisplay();
 });
 
-function onlineAktiv() { return !!session && (session.standort === "neustadt" || session.standort === "schulung"); }
+function onlineAktiv() { return !!session && (session.standort === "neustadt" || istSchulung()); }
 function onlineTotalCents() {
   if (!onlineAktiv()) return 0;
   return TICKET_TYPES.reduce((sum, t) => sum + (onlineQty[t.key] || 0) * (preise[t.key] || 0), 0);
@@ -2495,7 +2509,7 @@ platzBar.addEventListener("click", () => {
 
 
 // Sichtbare Versionsangabe unten auf der Seite (zeigt, ob wirklich die neue Datei geladen wurde)
-const APP_VERSION = "2026-12-16-v27";
+const APP_VERSION = "2026-12-16-v28";
 (function () {
   const v = document.createElement("div");
   v.textContent = "App-Version " + APP_VERSION;
@@ -2564,7 +2578,7 @@ const DP_ZUG_NAME = { d3: "D3", d4: "D4", d5: "D5", d6: "D6", sonderzug: "Sonder
 
 function starteDienstplan() {
   stoppeDienstplan();
-  dpStandort = (session && session.standort && session.standort !== "schulung" && session.standort) || dpStandort || "neustadt";
+  dpStandort = (session && session.standort && !istSchulung() && session.standort) || dpStandort || "neustadt";
   dpStandortGroup.querySelectorAll(".toggle-btn").forEach((b) => b.classList.toggle("active", b.dataset.standort === dpStandort));
   const heute = berlinHeute().slice(0, 7) + "-01"; // ab Monatsanfang, damit der laufende Monat komplett sichtbar ist
   if (!dpMonat) dpMonat = berlinHeute().slice(0, 7);
@@ -3283,3 +3297,21 @@ tutStartEl.addEventListener("click", (e) => {
   const b = e.target.closest("[data-tut]");
   if (b) tutStarten(b.dataset.tut);
 });
+
+
+// ===========================================================
+// SCHULUNG ZURÜCKSETZEN: neuer, leerer Übungsbereich (echte Daten bleiben unberührt)
+// ===========================================================
+function schulungZuruecksetzen() {
+  if (!istSchulung()) return;
+  if (!confirm("Schulung zurücksetzen?\n\nAlle Übungsbuchungen, Anfangsbestand, Fahrkartennummern und das Tutorial beginnen von vorn. Echte Kassendaten sind nicht betroffen.")) return;
+  tutBeenden();
+  const neu = neueSchulungId();
+  leaveApp();                       // alle Abos beenden
+  session.standort = neu;
+  try { localStorage.setItem(LS_KEY, JSON.stringify(session)); } catch (e) { /* ignorieren */ }
+  rgReset.click();
+  enterApp();                       // neu verbinden mit dem leeren Übungsbereich
+  showToast("Schulung zurückgesetzt – alles beginnt von vorn.");
+}
+el("schulungResetBtn").addEventListener("click", schulungZuruecksetzen);
