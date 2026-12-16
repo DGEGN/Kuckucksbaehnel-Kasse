@@ -19,21 +19,18 @@ import {
 // Firebase-Konsole -> Projekteinstellungen -> "Meine Apps" -> Web-App
 // ---------------------------------------------------------
 const firebaseConfig = {
-  apiKey: "AIzaSyCpfHTMh8zx2hmcxjF-ayIjW0lFtJcBtSM",
-  authDomain: "kuckuck-fahrkarten.firebaseapp.com",
-  databaseURL: "https://kuckuck-fahrkarten-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "kuckuck-fahrkarten",
-  storageBucket: "kuckuck-fahrkarten.firebasestorage.app",
-  messagingSenderId: "732559401683",
-  appId: "1:732559401683:web:dbfb8ef56c85c73de46a26"
+  apiKey: "DEIN_API_KEY",
+  authDomain: "DEIN_PROJEKT.firebaseapp.com",
+  projectId: "DEIN_PROJEKT",
+  storageBucket: "DEIN_PROJEKT.appspot.com",
+  messagingSenderId: "DEINE_SENDER_ID",
+  appId: "DEINE_APP_ID"
 };
 
 // TODO: Web-App-URL des Google Apps Script (endet auf "/exec"), siehe
 // google-apps-script.gs für Code + Einrichtung. Leer lassen/Platzhalter
 // stehen lassen, um die Google-Sheets-Übertragung vorerst zu deaktivieren.
-const GOOGLE_SHEETS_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbxCcl_HOSmDsKFRPWv6T2H2KNoYQ3N0z8EE2hI58OzYCb5ipMTTXWgxGil8RyazrWCZ/exec";
-
-
+const GOOGLE_SHEETS_WEBHOOK_URL = "DEINE_APPS_SCRIPT_WEB_APP_URL";
 
 const firebaseApp = initializeApp(firebaseConfig);
 const db = getFirestore(firebaseApp);
@@ -2495,7 +2492,7 @@ platzBar.addEventListener("click", () => {
 
 
 // Sichtbare Versionsangabe unten auf der Seite (zeigt, ob wirklich die neue Datei geladen wurde)
-const APP_VERSION = "2026-12-16-v25";
+const APP_VERSION = "2026-12-16-v26";
 (function () {
   const v = document.createElement("div");
   v.textContent = "App-Version " + APP_VERSION;
@@ -3134,8 +3131,8 @@ const TUT_LEKTIONEN = {
         text: () => "Tippe auf <b>„Gezählten Endbestand speichern“</b>. Dieser Betrag wird am nächsten Fahrtag automatisch als <b>Anfangsbestand</b> vorgeschlagen." },
       { ziel: tutTabBtn("bericht"), check: tutTabAktiv("bericht"),
         text: () => "Jetzt der <b>Verkaufsbericht</b>. Wechsle in den Tab „Verkaufsbericht“." },
-      { ziel: () => tutQ("#berichtBody"), check: () => ticketBestand.ra && ticketBestand.ra.anfang != null && ticketBestand.ra.ende != null,
-        text: () => "Auf jeder Fahrkarte steht eine <b>laufende Nummer</b>. Trage in der Zeile „" + tutTicket("ra") + "“ die Nummer des <b>ersten</b> Tickets (Anfang) und des <b>letzten</b> (Ende) ein, zum Beispiel <b>100</b> und <b>105</b>. Verkauft = Ende − Anfang." },
+      { ziel: () => tutQ("#berichtBody"), check: () => ticketBestand.ra && ticketBestand.ra.ende != null,
+        text: () => "Der <b>Anfang</b> steht schon da (vom Dienstbeginn). Schau jetzt auf den Fahrkartenblock: Die Nummer des <b>obersten, noch nicht verkauften</b> Tickets ist das <b>Ende</b>. Trage sie in der Zeile „" + tutTicket("ra") + "“ bei <b>„Ende“</b> ein, zum Beispiel <b>105</b>. Verkauft = Ende − Anfang." },
       { ziel: () => tutQ("#berichtDiffRow"),
         text: () => "Weiter unten vergleicht die App das Bargeld laut Fahrkartennummern mit dem, was an den Kassen tatsächlich <b>bar gebucht</b> wurde. Die <b>Differenz muss 0 sein</b> – sonst stimmt eine Nummer nicht, oder ein Verkauf fehlt." },
       { text: () => "<b>Geschafft! 🎉</b> Mit „Bericht speichern“ sichert man den Bericht, im echten Betrieb auch „An Google Sheets senden“. Nach Mitternacht wird der Tag automatisch festgeschrieben und lässt sich nicht mehr ändern." }
@@ -3177,6 +3174,27 @@ const TUT_LEKTIONEN = {
   }
 };
 
+// Gemeinsamer Anfang aller Verkaufs-Lektionen – so beginnt auch der echte Dienst:
+// 1. Wechselgeld zählen (Anfangsbestand), 2. Nummern der ersten Fahrkarten eintragen.
+const TUT_DIENSTBEGINN = [
+  { text: () => "So beginnt ein echter Dienst – <b>bevor</b> du den ersten Fahrgast bedienst:<br><b>1.</b> Das Wechselgeld in der Kasse <b>zählen</b> (Anfangsbestand)<br><b>2.</b> Die <b>Nummern der ersten Fahrkarten</b> eintragen (Ticketbestand)<br>Erst dann wird verkauft. Nur so lässt sich am Abend nachweisen, dass die Kasse stimmt." },
+  { ziel: tutTabBtn("kassenbuch"), check: tutTabAktiv("kassenbuch"),
+    text: () => "Wechsle in den Tab <b>„Kassenbuch“</b>." },
+  { ziel: () => tutQ("#tab-kassenbuch .kb-anfangsbestand"), check: () => tutCents(el("kbAnfang").textContent) > 0, schon: () => tutCents(el("kbAnfang").textContent) > 0,
+    text: () => "Zähle das <b>Wechselgeld</b> in der Kasse. Trage bei <b>„Anfangsbestand“</b> den Betrag ein, zum Beispiel <b>100,00</b> (oder tippe auf „Stückeln“ und trage Scheine und Münzen einzeln ein), und tippe auf <b>„Speichern“</b>." },
+  { ziel: tutTabBtn("bericht"), check: tutTabAktiv("bericht"),
+    text: () => "Als Nächstes die Fahrkarten: Wechsle in den Tab <b>„Verkaufsbericht“</b>." },
+  { ziel: () => tutQ("#berichtBody"),
+    check: () => ["ra", "rk", "rf"].every((k) => ticketBestand[k] && ticketBestand[k].anfang != null),
+    schon: () => ["ra", "rk", "rf"].every((k) => ticketBestand[k] && ticketBestand[k].anfang != null),
+    text: () => `Auf jedem Fahrkartenblock steht eine <b>laufende Nummer</b>. Trage in der Spalte <b>„Anfang“</b> die Nummer des <b>obersten Tickets</b> ein. Zum Üben: <b>100</b> bei „${tutTicket("ra")}“, „${tutTicket("rk")}“ und „${tutTicket("rf")}“. Bestätige jede Eingabe mit Enter oder tippe daneben.` },
+  { ziel: tutTabBtn("verkauf"), check: tutTabAktiv("verkauf"),
+    text: () => "Jetzt ist die Kasse bereit. Wechsle zurück in den Tab <b>„Verkauf“</b>." }
+];
+["bar", "online", "gruppe", "familie", "karte", "storno"].forEach((id) => {
+  TUT_LEKTIONEN[id].schritte = TUT_DIENSTBEGINN.concat(TUT_LEKTIONEN[id].schritte);
+});
+
 function tutStarten(id) {
   if (!istSchulung() || !TUT_LEKTIONEN[id]) return;
   document.querySelector('#tabbar .tab-btn[data-tab="verkauf"]')?.click();
@@ -3216,6 +3234,11 @@ function tutTick() {
     tut.scroll = false;
     if (schritt.tab && vtab !== schritt.tab) setVtab(schritt.tab);
     if (schritt.vor) { try { schritt.vor(); } catch (e) { /* ignorieren */ } }
+    if (schritt.schon) { // Schritt ist schon erledigt (z. B. Anfangsbestand bereits eingetragen) -> überspringen
+      let erledigt = false;
+      try { erledigt = !!schritt.schon(); } catch (e) { erledigt = false; }
+      if (erledigt) { tutWeiter(); return; }
+    }
   }
   // Automatisch weiter, sobald die Aktion erledigt ist
   if (schritt.check && !neu) {
