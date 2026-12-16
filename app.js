@@ -19,21 +19,18 @@ import {
 // Firebase-Konsole -> Projekteinstellungen -> "Meine Apps" -> Web-App
 // ---------------------------------------------------------
 const firebaseConfig = {
-  apiKey: "AIzaSyCpfHTMh8zx2hmcxjF-ayIjW0lFtJcBtSM",
-  authDomain: "kuckuck-fahrkarten.firebaseapp.com",
-  databaseURL: "https://kuckuck-fahrkarten-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "kuckuck-fahrkarten",
-  storageBucket: "kuckuck-fahrkarten.firebasestorage.app",
-  messagingSenderId: "732559401683",
-  appId: "1:732559401683:web:dbfb8ef56c85c73de46a26"
+  apiKey: "DEIN_API_KEY",
+  authDomain: "DEIN_PROJEKT.firebaseapp.com",
+  projectId: "DEIN_PROJEKT",
+  storageBucket: "DEIN_PROJEKT.appspot.com",
+  messagingSenderId: "DEINE_SENDER_ID",
+  appId: "DEINE_APP_ID"
 };
 
 // TODO: Web-App-URL des Google Apps Script (endet auf "/exec"), siehe
 // google-apps-script.gs für Code + Einrichtung. Leer lassen/Platzhalter
 // stehen lassen, um die Google-Sheets-Übertragung vorerst zu deaktivieren.
-const GOOGLE_SHEETS_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbxCcl_HOSmDsKFRPWv6T2H2KNoYQ3N0z8EE2hI58OzYCb5ipMTTXWgxGil8RyazrWCZ/exec";
-
-
+const GOOGLE_SHEETS_WEBHOOK_URL = "DEINE_APPS_SCRIPT_WEB_APP_URL";
 
 const firebaseApp = initializeApp(firebaseConfig);
 const db = getFirestore(firebaseApp);
@@ -639,6 +636,7 @@ function enterApp() {
   tutBeenden();
   tutStartEl.classList.toggle("hidden", !istSchulung());
   schulungBanner.classList.toggle("hidden", !istSchulung());
+  el("schulungKennung").textContent = istSchulung() ? "(Übung " + session.standort.slice(8) + ")" : "";
   appScreen.classList.toggle("schulung-modus", istSchulung());
   setVtab("fahrkarten");
   applyRolleZuUI();
@@ -2512,7 +2510,7 @@ platzBar.addEventListener("click", () => {
 
 
 // Sichtbare Versionsangabe unten auf der Seite (zeigt, ob wirklich die neue Datei geladen wurde)
-const APP_VERSION = "2026-12-16-v28";
+const APP_VERSION = "2026-12-16-v29";
 (function () {
   const v = document.createElement("div");
   v.textContent = "App-Version " + APP_VERSION;
@@ -3307,14 +3305,33 @@ tutStartEl.addEventListener("click", (e) => {
 // ===========================================================
 function schulungZuruecksetzen() {
   if (!istSchulung()) return;
-  if (!confirm("Schulung zurücksetzen?\n\nAlle Übungsbuchungen, Anfangsbestand, Fahrkartennummern und das Tutorial beginnen von vorn. Echte Kassendaten sind nicht betroffen.")) return;
-  tutBeenden();
-  const neu = neueSchulungId();
-  leaveApp();                       // alle Abos beenden
-  session.standort = neu;
-  try { localStorage.setItem(LS_KEY, JSON.stringify(session)); } catch (e) { /* ignorieren */ }
-  rgReset.click();
-  enterApp();                       // neu verbinden mit dem leeren Übungsbereich
-  showToast("Schulung zurückgesetzt – alles beginnt von vorn.");
+  // Eigener Dialog statt confirm(): Browser/Apps können confirm() stillschweigend blockieren
+  const overlay = el("schulungOverlay");
+  overlay.classList.remove("hidden");
+  const schliessen = () => {
+    overlay.classList.add("hidden");
+    el("schulungResetOk").onclick = null;
+    el("schulungResetAbbrechen").onclick = null;
+  };
+  el("schulungResetAbbrechen").onclick = schliessen;
+  el("schulungResetOk").onclick = () => {
+    schliessen();
+    try {
+      tutBeenden();
+      const neu = neueSchulungId();
+      leaveApp();                       // alle Abos beenden
+      session.standort = neu;
+      try { localStorage.setItem(LS_KEY, JSON.stringify(session)); } catch (e) { /* ignorieren */ }
+      // Alle Übungsdaten im Speicher leeren, bevor neu verbunden wird
+      buchungenListe = []; verkaeufeSums = {}; ticketBestand = {}; gutscheineSums = { familie: 0, einzelperson: 0 };
+      onlineSumCents = 0; kassenbuchAnfangCents = 0; anfangsbestandCounts = {}; endbestandCounts = {};
+      rgReset.click();
+      enterApp();                       // neu verbinden mit dem leeren Übungsbereich
+      showToast("Schulung zurückgesetzt – neuer Übungsbereich " + neu.slice(8) + ".");
+    } catch (err) {
+      console.error(err);
+      showToast("Zurücksetzen fehlgeschlagen: " + err.message);
+    }
+  };
 }
 el("schulungResetBtn").addEventListener("click", schulungZuruecksetzen);
