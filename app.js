@@ -19,21 +19,18 @@ import {
 // Firebase-Konsole -> Projekteinstellungen -> "Meine Apps" -> Web-App
 // ---------------------------------------------------------
 const firebaseConfig = {
-  apiKey: "AIzaSyCpfHTMh8zx2hmcxjF-ayIjW0lFtJcBtSM",
-  authDomain: "kuckuck-fahrkarten.firebaseapp.com",
-  databaseURL: "https://kuckuck-fahrkarten-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "kuckuck-fahrkarten",
-  storageBucket: "kuckuck-fahrkarten.firebasestorage.app",
-  messagingSenderId: "732559401683",
-  appId: "1:732559401683:web:dbfb8ef56c85c73de46a26"
+  apiKey: "DEIN_API_KEY",
+  authDomain: "DEIN_PROJEKT.firebaseapp.com",
+  projectId: "DEIN_PROJEKT",
+  storageBucket: "DEIN_PROJEKT.appspot.com",
+  messagingSenderId: "DEINE_SENDER_ID",
+  appId: "DEINE_APP_ID"
 };
 
 // TODO: Web-App-URL des Google Apps Script (endet auf "/exec"), siehe
 // google-apps-script.gs für Code + Einrichtung. Leer lassen/Platzhalter
 // stehen lassen, um die Google-Sheets-Übertragung vorerst zu deaktivieren.
-const GOOGLE_SHEETS_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbxCcl_HOSmDsKFRPWv6T2H2KNoYQ3N0z8EE2hI58OzYCb5ipMTTXWgxGil8RyazrWCZ/exec";
-
-
+const GOOGLE_SHEETS_WEBHOOK_URL = "DEINE_APPS_SCRIPT_WEB_APP_URL";
 
 const firebaseApp = initializeApp(firebaseConfig);
 const db = getFirestore(firebaseApp);
@@ -1220,6 +1217,7 @@ async function stornoBuchung(buchung, btnEl) {
     });
     protokolliere("storno", `Storno: ${label} über ${euro(buchung.betrag || 0)} (gebucht von ${buchung.kasse || "?"})`, { buchungId: buchung.id, betrag: buchung.betrag || 0 });
     showToast("Storniert.");
+    stornoZaehler++; // für das Lern-Tutorial
   } catch (err) {
     showToast("Fehler beim Stornieren: " + err.message);
     if (btnEl) { btnEl.disabled = false; btnEl.textContent = "Stornieren"; }
@@ -2483,7 +2481,7 @@ platzBar.addEventListener("click", () => {
 
 
 // Sichtbare Versionsangabe unten auf der Seite (zeigt, ob wirklich die neue Datei geladen wurde)
-const APP_VERSION = "2026-12-16-v22";
+const APP_VERSION = "2026-12-16-v23";
 (function () {
   const v = document.createElement("div");
   v.textContent = "App-Version " + APP_VERSION;
@@ -3020,7 +3018,7 @@ dienstplanOeffnenBtn.addEventListener("click", async () => {
 // Jede Lektion besteht aus Schritten. Ein Schritt mit "check" geht von selbst weiter,
 // sobald die Aktion erledigt ist; ohne "check" gibt es einen "Weiter"-Knopf.
 // ===========================================================
-let verkaufZaehler = 0;
+let verkaufZaehler = 0, stornoZaehler = 0, endbestandKlicks = 0;
 let tut = null;       // { id, schritte, i, startZaehler, scrollGemacht }
 let tutTimer = null;
 const tutQ = (sel) => document.querySelector(sel);
@@ -3033,6 +3031,11 @@ function tutGegeben() {
   const chip = [5, 10, 20, 50, 100].find((c) => c >= euroBetrag);
   return chip ? { val: String(chip), cents: chip * 100, label: chip + " €" } : { val: "passend", cents: null, label: "passend" };
 }
+
+const tutTabBtn = (t) => () => document.querySelector(`#tabbar .tab-btn[data-tab="${t}"]`);
+const tutTabAktiv = (t) => () => el("tab-" + t).classList.contains("active");
+const tutCents = (txt) => Math.round((parseFloat(String(txt).replace(/[^\d,]/g, "").replace(",", ".")) || 0) * 100);
+endbestandSpeichern.addEventListener("click", () => { endbestandKlicks++; });
 
 const TUT_LEKTIONEN = {
   bar: {
@@ -3065,6 +3068,63 @@ const TUT_LEKTIONEN = {
       { ziel: () => rgVerbuchen, check: () => verkaufZaehler > tut.startZaehler,
         text: () => "Gib die Fahrkarten aus dem Kartenblock aus (die <b>laufende Nummer</b> kommt später im Verkaufsbericht in den Ticketbestand). Dann tippe auf <b>„Kauf abschließen“</b>." },
       { text: () => "<b>Geschafft! 🎉</b> Die Bestellung ist als <b>angekommen</b> abgehakt, die Plätze zählen jetzt als besetzt. Im Verkaufsbericht wird der Wert der Online-Tickets automatisch vom erwarteten Bargeld abgezogen, damit die Kasse stimmt." }
+    ]
+  },
+  karte: {
+    titel: "Kartenzahlung und Gutschein", brauchtKarte: true,
+    schritte: [
+      { text: () => "Nicht jeder zahlt bar. Hier übst du <b>Kartenzahlung</b> und das <b>Einlösen eines Gutscheins</b>. (An echten Kassen gibt es die Wahl zwischen Bar und Karte nur in der Rolle „Verkauf &amp; Karte“.)" },
+      { tab: "fahrkarten", ziel: tutPlusBtn("ra"), check: () => (saleQty.ra || 0) === 1,
+        text: () => `Ein Kunde möchte <b>1× „${tutTicket("ra")}“</b> und zahlt mit <b>Karte</b>. Tippe 1× auf das <b>+</b>.` },
+      { vor: () => setZahlweise("bar"), ziel: () => tutQ('#zahlweiseGroup [data-zahlweise="karte"]'), check: () => zahlweise === "karte",
+        text: () => "Wähle unter „Zahlweise“ <b>Karte</b>. Dann braucht die App keinen „Gegeben“-Betrag, weil das Kartenlesegerät den Betrag abbucht." },
+      { ziel: () => rgVerbuchen, check: () => verkaufZaehler > tut.startZaehler,
+        text: () => `Gib den Betrag <b>${euro(zuZahlenCents())}</b> am Kartenlesegerät ein. Wenn die Zahlung geklappt hat, tippe auf <b>„Kauf abschließen“</b>. Die App bucht eine <b>Kartenzahlung</b> – sie erscheint nicht als Bargeld im Kassenbestand.` },
+      { tab: "fahrkarten", vor: () => setZahlweise("bar"), ziel: tutPlusBtn("ra"), check: () => (saleQty.ra || 0) === 1,
+        text: () => `Jetzt ein Gutschein: Eine Kundin hat einen <b>Einzelperson-Gutschein</b> und möchte damit <b>1× „${tutTicket("ra")}“</b> bezahlen. Wähle das Ticket mit <b>+</b>.` },
+      { tab: "gutscheine", ziel: () => tutQ('#gutscheinList .sale-qty[data-key="einzelperson"]')?.closest(".sale-row"), check: () => (gutscheinQty.einzelperson || 0) === 1,
+        text: () => "Wechsle in den Tab „Gutscheine“ und tippe bei <b>Einzelperson-Gutschein</b> auf <b>+</b>. Die Kundin gibt dir den Gutschein – nimm ihn an dich." },
+      { ziel: () => tutQ("#zuZahlen"),
+        text: () => "Schau auf <b>„Zu zahlen“</b>: Der Gutscheinwert wurde abgezogen, es sind <b>0,00 €</b> offen. Die Kundin muss nichts mehr bezahlen." },
+      { ziel: () => rgVerbuchen, check: () => verkaufZaehler > tut.startZaehler + 1,
+        text: () => "Tippe auf <b>„Kauf abschließen“</b>. Der Gutschein wird im Verkaufsbericht mitgezählt." },
+      { text: () => "<b>Geschafft! 🎉</b> Karte und Gutschein sind im Verkaufsbericht eigene Zeilen, sie werden vom erwarteten Bargeld abgezogen. So stimmt die Kasse am Abend." }
+    ]
+  },
+  storno: {
+    titel: "Buchung stornieren",
+    schritte: [
+      { text: () => "Jedem passiert mal ein Fehler. Eine Buchung kannst du <b>stornieren</b> – sie bleibt dann durchgestrichen als Beleg sichtbar, zählt aber in keiner Summe mehr. Dabei werden auch die gezählten Fahrgäste wieder abgezogen. <b>Normale Nutzer können nur eigene Buchungen stornieren.</b>" },
+      { tab: "fahrkarten", ziel: tutPlusBtn("ra"), check: () => verkaufZaehler > tut.startZaehler,
+        text: () => "Zuerst brauchen wir etwas zum Stornieren. Verkaufe <b>1× „" + tutTicket("ra") + "“</b>: Ticket mit + wählen, unter „Gegeben“ „passend“ antippen, <b>„Kauf abschließen“</b>." },
+      { ziel: tutTabBtn("kassenbuch"), check: tutTabAktiv("kassenbuch"),
+        text: () => "Ups, der Kunde wollte eigentlich nicht fahren! Wechsle in den Tab <b>„Kassenbuch“</b>." },
+      { ziel: () => tutQ("#kbList .activity-storno-btn"), check: () => !el("stornoOverlay").classList.contains("hidden"),
+        text: () => "Unten in der Liste <b>„Buchungen“</b> steht dein Verkauf. Tippe rechts daneben auf <b>„Stornieren“</b>." },
+      { ziel: () => el("stornoBestaetigen"), check: () => stornoZaehler > tut.startStorno,
+        text: () => "Die App fragt zur Sicherheit nach. Lies die Meldung und bestätige mit <b>„Stornieren“</b>." },
+      { text: () => "<b>Geschafft! 🎉</b> Die Buchung steht jetzt durchgestrichen in der Liste. Verkauf, Fahrgastzählung und Kassenbestand wurden zurückgesetzt. Nach Mitternacht (Tagesabschluss) ist kein Storno mehr möglich – korrigiere Fehler also am selben Tag." }
+    ]
+  },
+  tagesende: {
+    titel: "Tagesende und Abrechnung",
+    schritte: [
+      { text: () => "Am Ende des Tages machst du die <b>Abrechnung</b>: 1. Bargeld in der Kasse zählen, 2. Nummern der Fahrkarten eintragen, 3. prüfen, ob alles zusammenpasst. So fällt ein Fehlbetrag sofort auf." },
+      { ziel: tutTabBtn("kassenbuch"), check: tutTabAktiv("kassenbuch"),
+        text: () => "Wechsle in den Tab <b>„Kassenbuch“</b>." },
+      { ziel: () => tutQ("#endbestandStueckelungGrid"), check: () => tutCents(el("endbestandGezaehltSumme").textContent) > 0,
+        text: () => "Im Block <b>„Kassenbestand nach Dienstende (gezählt)“</b> trägst du ein, wie viele <b>Scheine und Münzen</b> tatsächlich in der Kasse liegen. Probiere es aus: Trage bei einigen Werten eine Anzahl ein, zum Beispiel 3 bei 10 €." },
+      { ziel: () => tutQ("#endbestandDiffRow"),
+        text: () => "Die App rechnet <b>Soll</b> (Anfangsbestand + Einnahmen − Auszahlungen) gegen <b>gezählt</b>. Die <b>Differenz sollte 0 sein</b>. Minus = es fehlt Geld, Plus = es ist mehr da. Hier in der Übung weicht sie natürlich ab." },
+      { ziel: () => endbestandSpeichern, check: () => endbestandKlicks > tut.startEndbestand,
+        text: () => "Tippe auf <b>„Gezählten Endbestand speichern“</b>. Dieser Betrag wird am nächsten Fahrtag automatisch als <b>Anfangsbestand</b> vorgeschlagen." },
+      { ziel: tutTabBtn("bericht"), check: tutTabAktiv("bericht"),
+        text: () => "Jetzt der <b>Verkaufsbericht</b>. Wechsle in den Tab „Verkaufsbericht“." },
+      { ziel: () => tutQ("#berichtBody"), check: () => ticketBestand.ra && ticketBestand.ra.anfang != null && ticketBestand.ra.ende != null,
+        text: () => "Auf jeder Fahrkarte steht eine <b>laufende Nummer</b>. Trage in der Zeile „" + tutTicket("ra") + "“ die Nummer des <b>ersten</b> Tickets (Anfang) und des <b>letzten</b> (Ende) ein, zum Beispiel <b>100</b> und <b>105</b>. Verkauft = Ende − Anfang." },
+      { ziel: () => tutQ("#berichtDiffRow"),
+        text: () => "Weiter unten vergleicht die App das Bargeld laut Fahrkartennummern mit dem, was an den Kassen tatsächlich <b>bar gebucht</b> wurde. Die <b>Differenz muss 0 sein</b> – sonst stimmt eine Nummer nicht, oder ein Verkauf fehlt." },
+      { text: () => "<b>Geschafft! 🎉</b> Mit „Bericht speichern“ sichert man den Bericht, im echten Betrieb auch „An Google Sheets senden“. Nach Mitternacht wird der Tag automatisch festgeschrieben und lässt sich nicht mehr ändern." }
     ]
   },
   familie: {
@@ -3109,7 +3169,8 @@ function tutStarten(id) {
   rgReset.click();               // leerer Warenkorb
   subscribeReservierungen();     // Demo-Reservierungen wiederherstellen
   setZahlweise("bar");
-  tut = { id, schritte: TUT_LEKTIONEN[id].schritte, i: 0, startZaehler: verkaufZaehler, aktiv: -1 };
+  if (TUT_LEKTIONEN[id].brauchtKarte && session.rolle !== "beide") { session.rolle = "beide"; applyRolleZuUI(); document.querySelector('#tabbar .tab-btn[data-tab="verkauf"]')?.click(); }
+  tut = { id, schritte: TUT_LEKTIONEN[id].schritte, i: 0, startZaehler: verkaufZaehler, startStorno: stornoZaehler, startEndbestand: endbestandKlicks, aktiv: -1 };
   tutStartEl.classList.add("hidden");
   tutBoxEl.classList.remove("hidden");
   clearInterval(tutTimer);
@@ -3140,6 +3201,7 @@ function tutTick() {
     tut.aktiv = tut.i;
     tut.scroll = false;
     if (schritt.tab && vtab !== schritt.tab) setVtab(schritt.tab);
+    if (schritt.vor) { try { schritt.vor(); } catch (e) { /* ignorieren */ } }
   }
   // Automatisch weiter, sobald die Aktion erledigt ist
   if (schritt.check && !neu) {
