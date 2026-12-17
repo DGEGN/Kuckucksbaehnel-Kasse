@@ -14,6 +14,14 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Special+Elite&family=IBM+Plex+Mono:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<style>
+  .app-link-card { display:flex; align-items:center; gap:12px; margin:16px 0 10px; padding:10px 12px; border:2px solid var(--brass); border-radius:14px; background:#fffaf0; color:inherit; text-decoration:none; text-align:left; }
+  .app-link-card img { border-radius:50%; flex:none; }
+  .app-link-card strong { display:block; font-size:1rem; }
+  .app-link-card small { display:block; opacity:.75; margin-top:2px; line-height:1.3; }
+  .install-card { margin:0 0 14px; padding:10px 12px; border:1px dashed var(--brass); border-radius:14px; text-align:center; font-size:.9rem; }
+  .install-card p { margin:0 0 8px; }
+</style>
 </head>
 <body>
 
@@ -64,8 +72,6 @@
         <button type="button" class="btn btn-ghost btn-small" id="setupNameSpeichern">Speichern</button>
       </div>
       <button type="button" class="hidden" id="dienstplanOeffnenBtn" aria-hidden="true" tabindex="-1"></button>
-      <a class="btn btn-ghost btn-block" href="https://dgegn.github.io/Kuckucksbaehnel-Dienstplan/" target="_blank" rel="noopener">📅 Zur Dienstplan-App</a>
-      <p class="rg-hint">Der Dienstplan ist jetzt eine eigene App (mit Push-Nachrichten). Melde dich dort mit demselben Konto an.</p>
     </div>
 
     <div class="field">
@@ -111,6 +117,17 @@
     <button id="startBtn" class="btn btn-brass btn-block" disabled>Kasse öffnen</button>
     <p id="setupInfo" class="setup-info"></p>
     <p id="setupError" class="setup-error"></p>
+    <a class="app-link-card" href="https://dgegn.github.io/Kuckucksbaehnel-Dienstplan/" target="_blank" rel="noopener">
+      <img src="assets/logo-dienstplan.png" alt="" width="56" height="56">
+      <span><strong>Dienstplan-App öffnen</strong><small>Dienste eintragen, Vertretung suchen, Push-Nachrichten – Anmeldung mit demselben Konto</small></span>
+    </a>
+
+    <div class="install-card" id="installBox">
+      <p id="installText">📲 Kassenapp wie eine normale App auf dem Startbildschirm installieren.</p>
+      <button type="button" class="btn btn-brass btn-block hidden" id="installBtn">📲 App installieren</button>
+      <p class="rg-hint hidden" id="installManuell">Chrome (Android): Menü <strong>⋮</strong> → <strong>App installieren</strong>. iPhone: Teilen → „Zum Home-Bildschirm“.</p>
+    </div>
+
     <p class="anleitung-link"><a href="anleitung.html" target="_blank" rel="noopener">📄 Bedienungsanleitung</a></p>
   </div>
 </div>
@@ -747,6 +764,27 @@
       var reason = e.reason && e.reason.message ? e.reason.message : String(e.reason);
       zeigeFehler('Unbehandelter Fehler: ' + reason);
     });
+  })();
+</script>
+<script>
+  // Installierbare App: Service Worker + Installationsknopf
+  (function () {
+    if ("serviceWorker" in navigator) window.addEventListener("load", function () { navigator.serviceWorker.register("./sw.js").catch(function () {}); });
+    var angebot = null;
+    var installiert = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+    function zeige() {
+      var b = document.getElementById("installBtn"), m = document.getElementById("installManuell"), t = document.getElementById("installText");
+      if (!b) return;
+      if (installiert) { t.textContent = "✅ Du nutzt die Kassenapp bereits als installierte App."; b.classList.add("hidden"); m.classList.add("hidden"); return; }
+      b.classList.toggle("hidden", !angebot);
+      m.classList.toggle("hidden", !!angebot);
+    }
+    window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); angebot = e; zeige(); });
+    window.addEventListener("appinstalled", function () { installiert = true; angebot = null; zeige(); });
+    document.addEventListener("click", function (e) {
+      if (e.target && e.target.id === "installBtn" && angebot) { angebot.prompt(); angebot.userChoice.finally(function () { angebot = null; zeige(); }); }
+    });
+    document.addEventListener("DOMContentLoaded", zeige);
   })();
 </script>
 <script type="module" src="app.js"></script>

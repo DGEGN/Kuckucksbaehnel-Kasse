@@ -1,15 +1,18 @@
 {
-  "name": "Kassenapp – Kuckucks-Bähnel",
+  "id": "./",
+  "name": "Kassenapp · Kuckucks-Bähnel",
   "short_name": "Kassenapp",
-  "start_url": "./index.html",
+  "description": "Kassenapp für das Fahrkartenhäuschen des Kuckucks-Bähnel",
+  "lang": "de",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f3ecda",
+  "orientation": "any",
+  "background_color": "#263c2b",
   "theme_color": "#263c2b",
   "icons": [
-    { "src": "assets/logo.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "assets/logo.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "assets/logo.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
-    { "src": "assets/logo.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
