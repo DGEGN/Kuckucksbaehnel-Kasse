@@ -421,5 +421,30 @@ service cloud.firestore {
         && (resource.data.uid == request.auth.uid || istAdmin())
         && !istKassenDatumArchiviert(resource.data.fahrtag);
     }
+    // ---------------------------------------------------------
+    // SCHULUNGS-VERBUND (nur Übungsdaten – echte Sammlungen bleiben unberührt)
+    // ---------------------------------------------------------
+    // Übungsfahrten des Fahrgastzählers (Schulung) inkl. Unterordner ereignisse/reservierungen.
+    // Wird von Fahrgastzähler, Kassenapp (Schulung) und Online-Shop (Schulung) genutzt.
+    match /schulung_fahrten/{fahrtId} {
+      allow read: if request.auth != null;
+      allow write: if hatMuseumsEmail();
+      match /{unterordner}/{dokId} {
+        allow read: if request.auth != null;
+        allow write: if hatMuseumsEmail();
+      }
+    }
+
+    // Übungsdaten des Online-Shops (Bestellungen, Gutscheine, Gruppenanfragen, Preise, Fahrtag-Zähler)
+    match /schulung_shop_bestellungen/{id} { allow read, write: if hatMuseumsEmail(); }
+    match /schulung_shop_gruppen/{id}      { allow read, write: if hatMuseumsEmail(); }
+    match /schulung_shop_gutscheine/{id}   { allow read, write: if hatMuseumsEmail(); }
+    match /schulung_shop_einstellungen/{id} { allow read, write: if hatMuseumsEmail(); }
+    match /schulung_shop_fahrtage/{id}     { allow read, write: if hatMuseumsEmail(); }
+
+    // Ablage des Scanners: nur die eigene Kennung (Handy scannt -> Kasse auf dem Tablet derselben Person)
+    match /schulung_scan/{uid}/eintraege/{id} {
+      allow read, write: if hatMuseumsEmail() && request.auth.uid == uid;
+    }
   }
 }

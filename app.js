@@ -54,6 +54,10 @@ const STANDORT_LABEL = new Proxy(STANDORT_LABEL_BASIS, {
   get: (t, k) => (typeof k === "string" && k.startsWith("schulung")) ? t.schulung : t[k]
 });
 const LS_SCHULUNG = "kb_schulung_id_v1";
+// Schulung: Fahrten kommen aus der Schulungsumgebung des Fahrgastzählers ("schulung_fahrten"), nie aus den echten "fahrten".
+const SCHULUNG_FAHRTEN = "schulung_fahrten";
+const SCHULUNG_SCAN = "schulung_scan"; // Ablage des Shop-Scanners: schulung_scan/{uid}/eintraege/{Code}
+const fahrtenColFuer = (schulung) => (schulung ? SCHULUNG_FAHRTEN : "fahrten");
 const basisStandort = (st) => (typeof st === "string" && st.startsWith("schulung")) ? "schulung" : st;
 function schulungId() {
   let id = null;
@@ -216,6 +220,7 @@ const fahrtagManuellField = el("fahrtagManuellField");
 const fahrtManuellBtn = el("fahrtManuellBtn");
 const fahrtListField = el("fahrtListField");
 const fahrtListEl = el("fahrtList");
+const fahrtListLabel = el("fahrtListLabel");
 const rolleGroup = el("rolleGroup");
 const standortGroup = el("standortGroup");
 const kasseInput = el("kasseInput");
@@ -507,6 +512,15 @@ async function loadFahrtenListe() {
     await authReady;
     // immer: der letzte Fahrtag (vor heute), heute und der nächste Fahrtag (nach heute)
     const heute = berlinHeute();
+    if (selectedStandort === "schulung") {
+      // Übungsfahrten des Fahrgastzählers (Schulung) – alle, jüngste zuerst, damit die Übungsfahrt von heute oben steht
+      const alle = await getDocs(query(collection(db, SCHULUNG_FAHRTEN), orderBy("fahrtag", "desc"), limit(15)));
+      fahrtenListe = alle.docs.map((d) => ({ id: d.id, ...d.data() }))
+        .sort((x, y) => y.fahrtag.localeCompare(x.fahrtag) || (x.zug || "").localeCompare(y.zug || ""));
+      renderFahrtList();
+      updateStartButtonState();
+      return;
+    }
     const [vorher, nachher, jetzt] = await Promise.all([
       getDocs(query(collection(db, "fahrten"), where("fahrtag", "<", heute), orderBy("fahrtag", "desc"), limit(12))),
       getDocs(query(collection(db, "fahrten"), where("fahrtag", ">", heute), orderBy("fahrtag", "asc"), limit(12))),
@@ -531,14 +545,21 @@ async function loadFahrtenListe() {
 }
 
 function renderFahrtList() {
-  if (manuellerModus || selectedStandort === "schulung") { fahrtListField.classList.add("hidden"); return; }
+  if (manuellerModus && selectedStandort !== "schulung") { fahrtListField.classList.add("hidden"); return; }
   fahrtListField.classList.remove("hidden");
+  const istSchul = selectedStandort === "schulung";
+  fahrtListLabel.textContent = istSchul ? "Übungsfahrt (aus dem Fahrgastzähler im Schulungsmodus)" : "Fahrt (aus der Fahrgastzählapp)";
+  fahrtManuellBtn.classList.toggle("hidden", istSchul);
   if (!fahrtenListe.length) {
+    if (istSchul) {
+      fahrtListEl.innerHTML = `<li class="activity-empty">Noch keine Übungsfahrt. Im Fahrgastzähler im Schulungsmodus eine Fahrt anlegen (z. B. D3) – oder ganz ohne Verbindung üben: einfach „Kasse öffnen".</li>`;
+      return;
+    }
     fahrtListEl.innerHTML = `<li class="activity-empty">Noch keine Fahrt in der Fahrgastzählapp angelegt. Andere Tage über „Fahrtag stattdessen manuell eingeben".</li>`;
     return;
   }
   const heute = berlinHeute();
-  const tagLabel = (t) => t === heute ? "Heute" : t < heute ? "Letzte Fahrt" : "Nächste Fahrt";
+  const tagLabel = (t) => istSchul ? "" : t === heute ? "Heute" : t < heute ? "Letzte Fahrt" : "Nächste Fahrt";
   fahrtListEl.innerHTML = fahrtenListe.map((f) => {
     const anzahl = (f.einzelperson || 0) + (f.familien || 0) + (f.gruppen || 0);
     const zug = f.zug ? (DP_ZUG_NAME[f.zug] || f.zug) : "";
@@ -552,7 +573,7 @@ function renderFahrtList() {
   }).join("");
   fahrtListEl.querySelectorAll(".fahrt-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      selectedFahrtId = btn.dataset.id;
+      selectedFahrtId = (istSchul && selectedFahrtId === btn.dataset.id) ? null : btn.dataset.id; // Schulung: nochmal tippen = ohne Verbindung üben
       renderFahrtList();
       updateStartButtonState();
     });
@@ -567,9 +588,13 @@ function selectRolle(rolle) {
   updateStartButtonState();
 }
 
+let selectedStandortVorher = null;
 function selectStandort(standort) {
   selectedStandort = standort;
-  fahrtListField.classList.toggle("hidden", standort === "schulung" || manuellerModus);
+  const warSchulung = basisStandort(selectedStandortVorher) === "schulung";
+  selectedStandortVorher = standort;
+  fahrtListField.classList.toggle("hidden", manuellerModus && standort !== "schulung");
+  if ((standort === "schulung") !== warSchulung) { selectedFahrtId = null; fahrtenListe = []; loadFahrtenListe(); } // Liste wechselt zwischen echten und Übungsfahrten
   standortGroup.querySelectorAll(".toggle-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.standort === standort);
   });
@@ -589,8 +614,10 @@ async function startSession() {
 
   let fahrtag, fahrtId;
   if (selectedStandort === "schulung") {
-    fahrtag = berlinHeute();
-    fahrtId = null; // Schulung: keine Verbindung zur Fahrgastzählapp
+    // Schulung: mit gewählter Übungsfahrt des Fahrgastzählers verbinden, sonst rein lokal üben
+    const uebung = fahrtenListe.find((f) => f.id === selectedFahrtId);
+    fahrtag = uebung ? uebung.fahrtag : berlinHeute();
+    fahrtId = uebung ? uebung.id : null;
   } else if (manuellerModus) {
     fahrtag = fahrtagInput.value;
     fahrtId = null; // echte "fahrten"-Dokument-ID unbekannt -> keine automatische Zählung möglich
@@ -645,7 +672,7 @@ function enterApp() {
   applyRolleZuUI();
 
   const docId = `${session.fahrtag}_${session.standort}`; // Kassenbuch/Bericht/Verkäufe/Gutscheine: eigenes Buch je Fahrtag UND Standort
-  fahrtRef = session.fahrtId ? doc(db, "fahrten", session.fahrtId) : null;
+  fahrtRef = session.fahrtId ? doc(db, fahrtenColFuer(istSchulung()), session.fahrtId) : null;
   kassenbuchRef = doc(db, "kassenbuch", docId);
   berichtRef = doc(db, "berichte", docId);
 
@@ -1227,7 +1254,7 @@ async function stornoBuchung(buchung, btnEl) {
         await deleteDoc(doc(db, "gutscheine", standortDocId, "eintraege", id)).catch(() => {});
       }
       if (details.fahrtId && details.kategorieSummen) {
-        const fRef = doc(db, "fahrten", details.fahrtId);
+        const fRef = doc(db, fahrtenColFuer(istSchulung()), details.fahrtId);
         try {
           const updates = {};
           Object.entries(details.kategorieSummen).forEach(([kat, anz]) => { updates[kat] = increment(-anz); });
@@ -1381,6 +1408,7 @@ rgVerbuchen.addEventListener("click", async () => {
         if (gewRes && ((gewResModus === "gruppe" && (kategorieSummen.gruppen || 0) > 0) || (gewResModus === "online" && onlinePosten.length))) {
           await deleteDoc(doc(fahrtRef, "reservierungen", gewRes.id));
           reservierungDetails = { name: gewRes.name, daten: gewRes.daten };
+          scanEintragErledigt(gewRes.id, "verbucht");
         }
       } catch (e) {
         zaehlFehler = e;
@@ -1390,7 +1418,7 @@ rgVerbuchen.addEventListener("click", async () => {
         ? hint + " ACHTUNG: Fahrgastzählung/Reservierung nicht vollständig (" + zaehlFehler.message + ") – bitte in der Fahrgastzählapp prüfen."
         : hint + " Fahrgäste wurden automatisch gezählt.";
     } else {
-      rgVerbuchenHint.textContent = istSchulung() ? hint + " Schulung: Es wurde nichts an die Fahrgastzählapp übertragen." : hint + " Achtung: Für diesen Fahrtag läuft noch keine Zählung in der Fahrgastzählapp – Fahrgastzahlen wurden nicht aktualisiert.";
+      rgVerbuchenHint.textContent = istSchulung() ? hint + " Schulung ohne Verbindung: Es wurde nichts an den Fahrgastzähler übertragen (Übungsfahrt beim Kasse-Öffnen wählen, um zu verbinden)." : hint + " Achtung: Für diesen Fahrtag läuft noch keine Zählung in der Fahrgastzählapp – Fahrgastzahlen wurden nicht aktualisiert.";
     }
 
     // Alles, was ein späteres "Stornieren" braucht, um Verkauf, Gutscheine
@@ -2105,11 +2133,13 @@ function starteSicherheitsFunktionen() {
   }, () => {});
 
   subscribeReservierungen();
+  starteScan();
   pruefeTagesende();
   nachtTimer = setInterval(pruefeTagesende, 30000);
 }
 
 function stoppeSicherheitsFunktionen() {
+  stoppeScan();
   [unsubLog, unsubSchnitte, unsubRes, unsubEreig].forEach((u) => u && u());
   unsubLog = unsubSchnitte = unsubRes = unsubEreig = null; lambrechtGezaehlt = 0;
   reservierungen = []; gewaehlteRes = null; fahrtDaten = null;
@@ -2424,6 +2454,65 @@ function subscribeReservierungen() {
     renderPlatzBar();
     if (fahrtDaten) pruefeVollbesetzt(fahrtDaten);
   }, () => {});
+}
+
+
+// ===========================================================
+// SCHULUNG: Online-Tickets vom Shop-Scanner (Handy) -> Kasse (Tablet)
+// Wer mit dem Handy scannt, legt das Ticket unter seiner Benutzerkennung ab
+// (schulung_scan/{uid}/eintraege). Die Kasse derselben Person zeigt es hier an;
+// "Übernehmen" wählt die zugehörige Online-Bestellung aus – gebucht wird wie gewohnt.
+// ===========================================================
+const scanPanel = el("scanPanel");
+const scanListe = el("scanListe");
+let unsubScan = null, scanEintraege = [], scanBekannt = null;
+
+function stoppeScan() {
+  if (unsubScan) { unsubScan(); unsubScan = null; }
+  scanEintraege = []; scanBekannt = null;
+  scanPanel.classList.add("hidden");
+}
+function starteScan() {
+  stoppeScan();
+  const uid = auth.currentUser && auth.currentUser.uid;
+  if (!istSchulung() || !uid) return;
+  unsubScan = onSnapshot(collection(db, SCHULUNG_SCAN, uid, "eintraege"), (snap) => {
+    scanEintraege = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => x.status === "neu")
+      .sort((x, y) => String(x.datum).localeCompare(String(y.datum)));
+    const neu = scanEintraege.filter((x) => scanBekannt && !scanBekannt.has(x.id));
+    scanBekannt = new Set(snap.docs.map((d) => d.id));
+    if (neu.length) showToast(`📱 Online-Ticket vom Scanner: ${neu[0].name} (${neu[0].personen} Personen)`);
+    renderScan();
+  }, () => { scanPanel.classList.add("hidden"); });
+}
+function renderScan() {
+  scanPanel.classList.toggle("hidden", !istSchulung() || !scanEintraege.length);
+  scanListe.innerHTML = scanEintraege.map((x) => `<li class="sale-row">
+      <div><span class="sale-name">📱 ${escapeHtml(x.name)}</span>
+      <span class="sale-price">${x.personen} Personen · ${escapeHtml(ticketsText(leseTickets(x.tickets)))}</span></div>
+      <button type="button" class="btn btn-brass btn-small" data-scan="${escapeHtml(x.id)}">Übernehmen</button>
+      <button type="button" class="btn btn-ghost btn-small" data-scanweg="${escapeHtml(x.id)}">Verwerfen</button>
+    </li>`).join("");
+  scanListe.querySelectorAll("[data-scan]").forEach((b) => b.addEventListener("click", () => scanUebernehmen(b.dataset.scan)));
+  scanListe.querySelectorAll("[data-scanweg]").forEach((b) => b.addEventListener("click", () => scanEintragErledigt(b.dataset.scanweg, "verworfen")));
+}
+async function scanUebernehmen(id) {
+  const x = scanEintraege.find((e) => e.id === id);
+  if (!x) return;
+  if (!session.fahrtId) { showToast("Diese Kasse übt ohne Verbindung. Zum Übernehmen die Kasse mit der Übungsfahrt öffnen."); return; }
+  if (x.fahrtId !== session.fahrtId) { showToast(`Das Ticket gilt für die Übungsfahrt ${x.fahrtId}, diese Kasse ist auf ${session.fahrtId} geöffnet.`); return; }
+  const r = reservierungen.find((q) => q.id === x.reservierungId);
+  if (!r) { showToast("Die Online-Bestellung ist in dieser Fahrt nicht mehr als angemeldet vorhanden (schon gebucht?)."); return; }
+  gewaehlteRes = null; // sicherstellen, dass selectRes neu auswählt statt abzuwählen
+  selectRes(r.id, "online");
+  showToast("Online-Bestellung ausgewählt – unten „Verbuchen“, um die Plätze als besetzt zu zählen.");
+  try { await updateDoc(doc(db, SCHULUNG_SCAN, auth.currentUser.uid, "eintraege", id), { status: "uebernommen" }); } catch (e) { /* nur Komfort */ }
+}
+// Eintrag(e) zu einer Online-Bestellung abhaken (nach dem Verbuchen oder per "Verwerfen")
+async function scanEintragErledigt(id, status) {
+  const uid = auth.currentUser && auth.currentUser.uid;
+  if (!istSchulung() || !uid) return;
+  try { await updateDoc(doc(db, SCHULUNG_SCAN, uid, "eintraege", id), { status }); } catch (e) { /* kein Eintrag vorhanden – egal */ }
 }
 
 // Gebuchte Ticketarten einer (pretix-)Reservierung: { ra: 2, rk: 1, … } – nur bekannte Schlüssel, ganze Zahlen > 0

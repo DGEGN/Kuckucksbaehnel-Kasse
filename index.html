@@ -97,7 +97,7 @@
     </div>
 
     <div class="field" id="fahrtListField">
-      <label>Fahrt (aus der Fahrgastzählapp)</label>
+      <label id="fahrtListLabel">Fahrt (aus der Fahrgastzählapp)</label>
       <ul class="fahrt-list" id="fahrtList">
         <li class="activity-empty">Lade Fahrten…</li>
       </ul>
@@ -136,7 +136,7 @@
 <!-- ===================== HAUPT-APP ===================== -->
 <div id="app" class="app hidden">
 
-  <div id="schulungBanner" class="schulung-banner hidden">🎓 SCHULUNGSMODUS – hier ist alles Übung. Es wird nichts an die Fahrgastzählapp oder an Google Sheets übertragen. <span id="schulungKennung" class="schulung-kennung"></span> <button type="button" id="schulungResetBtn" class="schulung-reset">🧹 Alles zurücksetzen</button></div>
+  <div id="schulungBanner" class="schulung-banner hidden">🎓 SCHULUNGSMODUS – hier ist alles Übung. Mit einer gewählten Übungsfahrt ist die Kasse mit dem Fahrgastzähler (Schulung) verbunden; echte Fahrten, echte Kassen und Google Sheets bleiben unberührt. <span id="schulungKennung" class="schulung-kennung"></span> <button type="button" id="schulungResetBtn" class="schulung-reset">🧹 Alles zurücksetzen</button></div>
   <header class="topbar">
     <div class="brand">
       <img class="brand-emblem" src="assets/logo.png" alt="Kuckucks-Bähnel" onerror="this.style.display='none'">
@@ -183,6 +183,11 @@
 
     <!-- ================= TAB: VERKAUF ================= -->
     <section class="tab-panel active" id="tab-verkauf">
+      <div id="scanPanel" class="panel hidden">
+        <div class="panel-head"><h2>📱 Vom Scanner</h2></div>
+        <p class="rg-hint">Online-Tickets, die du mit dem Handy (Shop-Scanner, gleiches Konto) eingelöst hast. „Übernehmen“ wählt die Online-Bestellung zum Verbuchen aus.</p>
+        <ul class="sale-list" id="scanListe"></ul>
+      </div>
       <div id="tutStart" class="panel tut-start hidden">
         <div class="panel-head"><h2>🎓 Lern-Tutorial</h2></div>
         <p class="rg-hint">Neu an der Kasse? Wähle eine Lektion. Die App führt dich Schritt für Schritt durch einen Verkauf und zeigt, wo du tippen musst.</p>
