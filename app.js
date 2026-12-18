@@ -2479,10 +2479,12 @@ function starteScan() {
   unsubScan = onSnapshot(collection(db, SCHULUNG_SCAN, uid, "eintraege"), (snap) => {
     scanEintraege = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => x.status === "neu")
       .sort((x, y) => String(x.datum).localeCompare(String(y.datum)));
-    const neu = scanEintraege.filter((x) => scanBekannt && !scanBekannt.has(x.id));
+    const erster = !scanBekannt;
+    const neu = scanEintraege.filter((x) => erster || !scanBekannt.has(x.id));
     scanBekannt = new Set(snap.docs.map((d) => d.id));
-    if (neu.length) showToast(`📱 Online-Ticket vom Scanner: ${neu[0].name} (${neu[0].personen} Personen)`);
     renderScan();
+    // Direkt in diese Kasse übernehmen: Online-Bestellung wird ausgewählt, zum Abschluss nur noch "Kauf abschließen"
+    setTimeout(() => neu.forEach((x) => scanUebernehmen(x.id, true)), erster ? 1500 : 0); // beim Öffnen erst warten, bis die Reservierungen geladen sind
   }, () => { scanPanel.classList.add("hidden"); });
 }
 function renderScan() {
@@ -2496,16 +2498,17 @@ function renderScan() {
   scanListe.querySelectorAll("[data-scan]").forEach((b) => b.addEventListener("click", () => scanUebernehmen(b.dataset.scan)));
   scanListe.querySelectorAll("[data-scanweg]").forEach((b) => b.addEventListener("click", () => scanEintragErledigt(b.dataset.scanweg, "verworfen")));
 }
-async function scanUebernehmen(id) {
+async function scanUebernehmen(id, auto = false) {
   const x = scanEintraege.find((e) => e.id === id);
   if (!x) return;
-  if (!session.fahrtId) { showToast("Diese Kasse übt ohne Verbindung. Zum Übernehmen die Kasse mit der Übungsfahrt öffnen."); return; }
-  if (x.fahrtId !== session.fahrtId) { showToast(`Das Ticket gilt für die Übungsfahrt ${x.fahrtId}, diese Kasse ist auf ${session.fahrtId} geöffnet.`); return; }
+  const hinweis = auto ? " Es liegt im Feld „Vom Scanner“ bereit." : "";
+  if (!session.fahrtId) { showToast("📱 Ticket vom Scanner: " + x.name + ". Diese Kasse übt ohne Verbindung – zum Übernehmen mit der Übungsfahrt öffnen."); return; }
+  if (x.fahrtId !== session.fahrtId) { showToast(`📱 ${x.name}: Das Ticket gilt für ${x.fahrtId}, diese Kasse ist auf ${session.fahrtId} geöffnet.` + hinweis); return; }
   const r = reservierungen.find((q) => q.id === x.reservierungId);
-  if (!r) { showToast("Die Online-Bestellung ist in dieser Fahrt nicht mehr als angemeldet vorhanden (schon gebucht?)."); return; }
+  if (!r) { showToast(`📱 ${x.name}: Die Online-Bestellung ist nicht (mehr) als angemeldet vorhanden – schon gebucht?` + hinweis); return; }
   gewaehlteRes = null; // sicherstellen, dass selectRes neu auswählt statt abzuwählen
   selectRes(r.id, "online");
-  showToast("Online-Bestellung ausgewählt – unten „Verbuchen“, um die Plätze als besetzt zu zählen.");
+  showToast(`📱 ${x.name}: Online-Ticket vom Scanner übernommen – „Kauf abschließen“ zählt die Plätze als besetzt.`);
   try { await updateDoc(doc(db, SCHULUNG_SCAN, auth.currentUser.uid, "eintraege", id), { status: "uebernommen" }); } catch (e) { /* nur Komfort */ }
 }
 // Eintrag(e) zu einer Online-Bestellung abhaken (nach dem Verbuchen oder per "Verwerfen")

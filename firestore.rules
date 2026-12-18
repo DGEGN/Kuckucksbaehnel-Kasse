@@ -421,6 +421,14 @@ service cloud.firestore {
         && (resource.data.uid == request.auth.uid || istAdmin())
         && !istKassenDatumArchiviert(resource.data.fahrtag);
     }
+    // Rechte: Scanner = freigegebener Bearbeiter (istBearbeiter), Buchungsmanagement = Admin oder benutzer/{uid}.buchungsmanagement == true
+    function istBuchungsmanager() {
+      return hatMuseumsEmail()
+        && (exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+          || (exists(/databases/$(database)/documents/benutzer/$(request.auth.uid))
+            && get(/databases/$(database)/documents/benutzer/$(request.auth.uid)).data.get('buchungsmanagement', false) == true));
+    }
+
     // ---------------------------------------------------------
     // SCHULUNGS-VERBUND (nur Übungsdaten – echte Sammlungen bleiben unberührt)
     // ---------------------------------------------------------
@@ -435,16 +443,19 @@ service cloud.firestore {
       }
     }
 
+    // Hinweis: Kunden- und Zahlungsvorgänge schreiben im Browser direkt (Schulung). Echter Schutz folgt erst mit dem Server.
     // Übungsdaten des Online-Shops (Bestellungen, Gutscheine, Gruppenanfragen, Preise, Fahrtag-Zähler)
     match /schulung_shop_bestellungen/{id} { allow read, write: if hatMuseumsEmail(); }
     match /schulung_shop_gruppen/{id}      { allow read, write: if hatMuseumsEmail(); }
     match /schulung_shop_gutscheine/{id}   { allow read, write: if hatMuseumsEmail(); }
-    match /schulung_shop_einstellungen/{id} { allow read, write: if hatMuseumsEmail(); }
+    match /schulung_shop_einstellungen/{id} { allow read: if hatMuseumsEmail(); allow write: if istBuchungsmanager(); }
     match /schulung_shop_fahrtage/{id}     { allow read, write: if hatMuseumsEmail(); }
+    match /schulung_shop_gutscheinkaeufe/{id} { allow read, write: if hatMuseumsEmail(); }
+    match /schulung_shop_mails/{id}        { allow read: if istBuchungsmanager(); allow create: if hatMuseumsEmail(); }
 
     // Ablage des Scanners: nur die eigene Kennung (Handy scannt -> Kasse auf dem Tablet derselben Person)
     match /schulung_scan/{uid}/eintraege/{id} {
-      allow read, write: if hatMuseumsEmail() && request.auth.uid == uid;
+      allow read, write: if istBearbeiter() && request.auth.uid == uid; // nur freigegebene Konten (Scanner)
     }
   }
 }
