@@ -506,6 +506,16 @@ function tagVersetzt(iso, tage) {
   return new Date(Date.UTC(y, m - 1, d + tage)).toISOString().slice(0, 10);
 }
 
+// Welche Züge werden an welchem Standort kassiert? (Sonderzug: laut Fahrt-Feld "standorte", Schulung: alle)
+const ZUEGE_JE_STANDORT = { neustadt: ["d3"], lambrecht: ["d3", "d5"], elmstein: ["d4", "d6"] };
+function zugErlaubt(f) {
+  const erlaubt = ZUEGE_JE_STANDORT[selectedStandort];
+  if (!erlaubt || selectedStandort === "schulung") return true;
+  // Sonderzug: im Dienstplan beim Anlegen festgelegte Standorte (ohne Angabe: überall)
+  if (f.zug === "sonderzug") return !Array.isArray(f.standorte) || f.standorte.includes(selectedStandort);
+  return !f.zug || erlaubt.includes(f.zug);
+}
+
 async function loadFahrtenListe() {
   fahrtListEl.innerHTML = '<li class="activity-empty">Lade Fahrten…</li>';
   try {
@@ -533,7 +543,7 @@ async function loadFahrtenListe() {
     fahrtenListe = [...nurErsterTag(vorher), ...jetzt.docs.map((d) => ({ id: d.id, ...d.data() })), ...nurErsterTag(nachher)]
       .sort((a, b) => a.fahrtag.localeCompare(b.fahrtag) || (a.zug || "").localeCompare(b.zug || ""));
     if (!selectedFahrtId) {
-      const heutige = fahrtenListe.filter((f) => f.fahrtag === heute);
+      const heutige = fahrtenListe.filter((f) => f.fahrtag === heute && zugErlaubt(f));
       if (heutige.length === 1) selectedFahrtId = heutige[0].id;
     }
     renderFahrtList();
@@ -550,11 +560,14 @@ function renderFahrtList() {
   const istSchul = selectedStandort === "schulung";
   fahrtListLabel.textContent = istSchul ? "Übungsfahrt (aus dem Fahrgastzähler im Schulungsmodus)" : "Fahrtag und Zug (aus der Fahrgastzählapp)";
   fahrtManuellBtn.classList.toggle("hidden", istSchul);
-  if (!fahrtenListe.length) {
+  const sichtbar = fahrtenListe.filter(zugErlaubt);
+  if (selectedFahrtId && !sichtbar.some((f) => f.id === selectedFahrtId) && fahrtenListe.some((f) => f.id === selectedFahrtId)) selectedFahrtId = null;
+  if (!sichtbar.length) {
     if (istSchul) {
       fahrtListEl.innerHTML = `<li class="activity-empty">Noch keine Übungsfahrt. Im Fahrgastzähler im Schulungsmodus eine Fahrt anlegen (z. B. D3) – oder ganz ohne Verbindung üben: einfach „Kasse öffnen".</li>`;
       return;
     }
+    if (fahrtenListe.length) { fahrtListEl.innerHTML = `<li class="activity-empty">Für diesen Standort ist keine passende Fahrt angelegt (Neustadt: D3 · Lambrecht: D3, D5 · Elmstein: D4, D6).</li>`; return; }
     fahrtListEl.innerHTML = `<li class="activity-empty">Noch keine Fahrt in der Fahrgastzählapp angelegt. Andere Tage über „Fahrtag stattdessen manuell eingeben".</li>`;
     return;
   }
@@ -562,7 +575,7 @@ function renderFahrtList() {
   const tagLabel = (t) => istSchul ? "" : t === heute ? "Heute" : t < heute ? "Letzte Fahrt" : "Nächste Fahrt";
   // Nach Fahrtag gruppieren; je Tag einzeln wählbare Züge ("Für welchen Zug kassierst du?")
   const gruppen = [];
-  fahrtenListe.forEach((f) => {
+  sichtbar.forEach((f) => {
     let g = gruppen[gruppen.length - 1];
     if (!g || g.tag !== f.fahrtag) { g = { tag: f.fahrtag, fahrten: [] }; gruppen.push(g); }
     g.fahrten.push(f);
@@ -606,10 +619,12 @@ function selectStandort(standort) {
   const warSchulung = basisStandort(selectedStandortVorher) === "schulung";
   selectedStandortVorher = standort;
   fahrtListField.classList.toggle("hidden", manuellerModus && standort !== "schulung");
-  if ((standort === "schulung") !== warSchulung) { selectedFahrtId = null; fahrtenListe = []; loadFahrtenListe(); } // Liste wechselt zwischen echten und Übungsfahrten
+  const listeNeu = (standort === "schulung") !== warSchulung;
+  if (listeNeu) { selectedFahrtId = null; fahrtenListe = []; loadFahrtenListe(); } // Liste wechselt zwischen echten und Übungsfahrten
   standortGroup.querySelectorAll(".toggle-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.standort === standort);
   });
+  if (!listeNeu) renderFahrtList();
   updateStartButtonState();
 }
 
