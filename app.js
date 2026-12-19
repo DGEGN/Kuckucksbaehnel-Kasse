@@ -548,7 +548,7 @@ function renderFahrtList() {
   if (manuellerModus && selectedStandort !== "schulung") { fahrtListField.classList.add("hidden"); return; }
   fahrtListField.classList.remove("hidden");
   const istSchul = selectedStandort === "schulung";
-  fahrtListLabel.textContent = istSchul ? "Übungsfahrt (aus dem Fahrgastzähler im Schulungsmodus)" : "Fahrt (aus der Fahrgastzählapp)";
+  fahrtListLabel.textContent = istSchul ? "Übungsfahrt (aus dem Fahrgastzähler im Schulungsmodus)" : "Fahrtag und Zug (aus der Fahrgastzählapp)";
   fahrtManuellBtn.classList.toggle("hidden", istSchul);
   if (!fahrtenListe.length) {
     if (istSchul) {
@@ -560,16 +560,28 @@ function renderFahrtList() {
   }
   const heute = berlinHeute();
   const tagLabel = (t) => istSchul ? "" : t === heute ? "Heute" : t < heute ? "Letzte Fahrt" : "Nächste Fahrt";
-  fahrtListEl.innerHTML = fahrtenListe.map((f) => {
-    const anzahl = (f.einzelperson || 0) + (f.familien || 0) + (f.gruppen || 0);
-    const zug = f.zug ? (DP_ZUG_NAME[f.zug] || f.zug) : "";
-    const label = tagLabel(f.fahrtag);
-    return `<li>
+  // Nach Fahrtag gruppieren; je Tag einzeln wählbare Züge ("Für welchen Zug kassierst du?")
+  const gruppen = [];
+  fahrtenListe.forEach((f) => {
+    let g = gruppen[gruppen.length - 1];
+    if (!g || g.tag !== f.fahrtag) { g = { tag: f.fahrtag, fahrten: [] }; gruppen.push(g); }
+    g.fahrten.push(f);
+  });
+  fahrtListEl.innerHTML = gruppen.map((g) => {
+    const label = tagLabel(g.tag);
+    const mehrere = g.fahrten.length > 1;
+    const kopf = `<li class="fahrt-tag"><strong>${label ? label + " · " : ""}${dpWochentag(g.tag).slice(0, 2)}., ${formatDateDE(g.tag)}</strong>${mehrere ? ` <span>Für welchen Zug kassierst du?</span>` : ""}</li>`;
+    const knoepfe = g.fahrten.map((f) => {
+      const anzahl = (f.einzelperson || 0) + (f.familien || 0) + (f.gruppen || 0);
+      const zug = f.zug ? (DP_ZUG_NAME[f.zug] || f.zug) : "Zug";
+      return `<li>
       <button type="button" class="fahrt-btn ${f.id === selectedFahrtId ? "active" : ""}" data-id="${f.id}">
-        <span>${label ? "<strong>" + label + "</strong> · " : ""}${dpWochentag(f.fahrtag).slice(0, 2)}., ${formatDateDE(f.fahrtag)}${zug ? " · " + escapeHtml(zug) : ""}</span>
+        <span>🚂 ${escapeHtml(zug)}</span>
         <span class="fahrt-sub">${anzahl} Fahrgäste bisher</span>
       </button>
     </li>`;
+    }).join("");
+    return kopf + knoepfe;
   }).join("");
   fahrtListEl.querySelectorAll(".fahrt-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -651,13 +663,20 @@ async function startSession() {
 // ===========================================================
 // APP SCREEN
 // ===========================================================
+// Zugname der Sitzung (aus der Fahrt-ID "YYYY-MM-DD_zug"), z. B. " · D3"
+function sessionZugText() {
+  const namen = { d3: "D3", d4: "D4", d5: "D5", d6: "D6", sonderzug: "Sonderzug" };
+  const z = session && session.fahrtId ? namen[String(session.fahrtId).split("_").pop()] : "";
+  return z ? " · " + z : "";
+}
+
 function enterApp() {
   document.body.classList.remove("dp-only");
   changeSessionBtn.textContent = "Kasse wechseln";
   setupScreen.classList.add("hidden");
   appScreen.classList.remove("hidden");
 
-  fahrtagLabel.textContent = formatDateDE(session.fahrtag);
+  fahrtagLabel.textContent = formatDateDE(session.fahrtag) + sessionZugText();
   standortLabel.textContent = STANDORT_LABEL[session.standort] || session.standort;
   kasseLabel.textContent = session.kasse;
   berichtGruppenStandort.textContent = STANDORT_LABEL[session.standort] || session.standort;
