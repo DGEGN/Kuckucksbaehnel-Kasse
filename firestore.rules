@@ -158,7 +158,8 @@ service cloud.firestore {
       // Lesen dürfen beide Rollen (Betrachter braucht das für die Sitzplatzanzeige)
       allow read: if request.auth != null;
 
-      allow create: if istBearbeiter()
+      // Neue Fahrten legt nur ein Admin an (im Dienstplan, später im Buchungssystem)
+      allow create: if istAdmin()
         && request.resource.data.keys().hasAll(
              ['fahrtag', 'zug', 'sitzplaetze', 'einzelperson', 'familien', 'gruppen'])
         && request.resource.data.sitzplaetze is int
@@ -421,6 +422,40 @@ service cloud.firestore {
         && (resource.data.uid == request.auth.uid || istAdmin())
         && !istKassenDatumArchiviert(resource.data.fahrtag);
     }
+
+    // ===========================================================
+    // Push-Benachrichtigungen (Dienstplan-App)
+    // - pushTokens/{uid}: Geräte-Tokens je Nutzer (jeder nur sein eigenes Dokument)
+    // - pushAuftraege/{id}: Warteschlange für Admin-Nachrichten; das Versenden und
+    //   Abhaken übernimmt das GitHub-Actions-Skript (Admin-SDK, umgeht diese Regeln)
+    // - pushLog/*: nur für das Skript, kein Zugriff aus der App
+    // ===========================================================
+    match /pushTokens/{userId} {
+      allow read, delete: if istBearbeiter() && request.auth.uid == userId;
+      allow create, update: if istBearbeiter()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['tokens', 'name', 'email', 'aktualisiert'])
+        && request.resource.data.tokens is list
+        && request.resource.data.tokens.size() <= 10;
+    }
+
+    match /pushAuftraege/{auftragId} {
+      allow read: if istAdmin();
+      allow create: if istAdmin()
+        && request.resource.data.keys().hasOnly(['titel', 'text', 'status', 'erstelltVon', 'erstellt'])
+        && request.resource.data.status == 'offen'
+        && request.resource.data.titel is string && request.resource.data.titel.size() > 0 && request.resource.data.titel.size() <= 60
+        && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 200;
+      allow update, delete: if false;
+    }
+
+    // Geheime Zugangsdaten (z. B. GitHub-Token für den Sofortversand): nur Admins dürfen lesen,
+    // geschrieben wird ausschließlich in der Firebase-Konsole.
+    match /geheim/{docId} {
+      allow read: if istAdmin();
+      allow write: if false;
+    }
+
     // Rechte: Scanner = freigegebener Bearbeiter (istBearbeiter), Buchungsmanagement = Admin oder benutzer/{uid}.buchungsmanagement == true
     function istBuchungsmanager() {
       return hatMuseumsEmail()
